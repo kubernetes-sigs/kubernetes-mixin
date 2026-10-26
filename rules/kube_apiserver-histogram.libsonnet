@@ -13,8 +13,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+local utils = import '../lib/utils.libsonnet';
+
 {
   prometheusRules+:: {
+    local additionalGrouping = utils.withoutLabels($._config.additionalGrouping.recordingRules, ['verb', 'quantile']),
+    local groupingLabels(labels) = utils.groupingLabels(labels, additionalGrouping),
     local verbs = [
       { type: 'read', selector: $._config.kubeApiserverReadSelector },
       { type: 'write', selector: $._config.kubeApiserverWriteSelector },
@@ -28,10 +32,11 @@
             {
               record: 'cluster_quantile:apiserver_request_sli_duration_seconds:histogram_quantile',
               expr: (if $._config.nativeHistograms then |||
-                       histogram_quantile(0.99, sum by (%s, resource) (rate(apiserver_request_sli_duration_seconds{%s}[5m]))) > 0
-                     ||| else |||
-                       histogram_quantile(0.99, sum by (%s, le, resource) (rate(apiserver_request_sli_duration_seconds_bucket{%s}[5m]))) > 0
-                     |||) % [$._config.clusterLabel, std.join(',', [$._config.kubeApiserverSelector, verb.selector, $._config.kubeApiserverNonStreamingSelector])],
+                       histogram_quantile(0.99, sum by (%s) (rate(apiserver_request_sli_duration_seconds{%s}[5m]))) > 0
+                     ||| % [groupingLabels([$._config.clusterLabel, 'resource']), std.join(',', [$._config.kubeApiserverSelector, verb.selector, $._config.kubeApiserverNonStreamingSelector])]
+                     else |||
+                       histogram_quantile(0.99, sum by (%s) (rate(apiserver_request_sli_duration_seconds_bucket{%s}[5m]))) > 0
+                     ||| % [groupingLabels([$._config.clusterLabel, 'le', 'resource']), std.join(',', [$._config.kubeApiserverSelector, verb.selector, $._config.kubeApiserverNonStreamingSelector])]),
               labels: {
                 verb: verb.type,
                 quantile: '0.99',

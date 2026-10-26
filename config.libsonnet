@@ -164,5 +164,17 @@
     // Generate rules/alerts/dashboards that consume native histograms
     // instead of classic _bucket-based ones.
     nativeHistograms: false,
+
+    // Additional grouping instructions for `by` and `on` expressions.
+    additionalGrouping: {
+      // Additional groups for `by` and `on` expressions in recordingRules
+      recordingRules: [],
+
+      // Additional groups for `by` expressions in alertingRules
+      alertingRules: [],
+
+      // Additional groups for `by` expressions in dashboards
+      dashboards: [],
+    },
   },
 }
