@@ -45,7 +45,7 @@ local columnQuery(config, aggFunc, metric, multiplier) =
 
   // Bandwidth / packet TimeSeries + bar gauge queries
   receiveBandwidth(config):: |||
-    sort_desc(sum((%(multiplier)s * rate(container_network_receive_bytes_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s]))
+    sort_desc(sum(sum by (%(clusterLabel)s,namespace,pod) (%(multiplier)s * rate(container_network_receive_bytes_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s]))
     * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
@@ -56,7 +56,7 @@ local columnQuery(config, aggFunc, metric, multiplier) =
   ||| % (config { multiplier: config.units.networkMultiplier }),
 
   transmitBandwidth(config):: |||
-    sort_desc(sum((%(multiplier)s * rate(container_network_transmit_bytes_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s]))
+    sort_desc(sum(sum by (%(clusterLabel)s,namespace,pod) (%(multiplier)s * rate(container_network_transmit_bytes_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s]))
     * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
@@ -89,7 +89,7 @@ local columnQuery(config, aggFunc, metric, multiplier) =
   ||| % (config { multiplier: config.units.networkMultiplier }),
 
   rateReceivedPackets(config):: |||
-    sort_desc(sum(rate(container_network_receive_packets_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s])
+    sort_desc(sum(sum by (%(clusterLabel)s,namespace,pod) (rate(container_network_receive_packets_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s]))
     * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
@@ -100,7 +100,7 @@ local columnQuery(config, aggFunc, metric, multiplier) =
   ||| % config,
 
   rateTransmittedPackets(config):: |||
-    sort_desc(sum(rate(container_network_transmit_packets_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s])
+    sort_desc(sum(sum by (%(clusterLabel)s,namespace,pod) (rate(container_network_transmit_packets_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s]))
     * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
@@ -111,7 +111,7 @@ local columnQuery(config, aggFunc, metric, multiplier) =
   ||| % config,
 
   rateReceivedPacketsDropped(config):: |||
-    sort_desc(sum(rate(container_network_receive_packets_dropped_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s])
+    sort_desc(sum(sum by (%(clusterLabel)s,namespace,pod) (rate(container_network_receive_packets_dropped_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s]))
     * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
@@ -122,7 +122,7 @@ local columnQuery(config, aggFunc, metric, multiplier) =
   ||| % config,
 
   rateTransmittedPacketsDropped(config):: |||
-    sort_desc(sum(rate(container_network_transmit_packets_dropped_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s])
+    sort_desc(sum(sum by (%(clusterLabel)s,namespace,pod) (rate(container_network_transmit_packets_dropped_total{%(clusterLabel)s="$cluster",namespace="$namespace"}[%(grafanaIntervalVar)s]))
     * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
