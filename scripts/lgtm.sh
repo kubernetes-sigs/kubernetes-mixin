@@ -17,22 +17,49 @@
 
 set -ex
 
+# Multi-node kind clusters exhaust the default inotify limits ("too many open
+# files"). Read them via a container so we see the kernel kind will actually
+# use: the host on Linux, the Docker VM on macOS/Windows.
+# https://kind.sigs.k8s.io/docs/user/known-issues/#pod-errors-due-to-too-many-open-files
+read -r inotify_instances inotify_watches < <(docker run --rm busybox \
+    sh -c 'echo $(cat /proc/sys/fs/inotify/max_user_instances /proc/sys/fs/inotify/max_user_watches)')
+if [ "$inotify_instances" -lt 512 ] || [ "$inotify_watches" -lt 524288 ]; then
+    set +x
+    echo "ERROR: inotify limits too low for a multi-node kind cluster" >&2
+    echo "  fs.inotify.max_user_instances = $inotify_instances (need >= 512)" >&2
+    echo "  fs.inotify.max_user_watches   = $inotify_watches (need >= 524288)" >&2
+    if [ "$(uname -s)" = "Linux" ]; then
+        echo "Raise them with:" >&2
+        echo "  sudo sysctl fs.inotify.max_user_instances=512 fs.inotify.max_user_watches=524288" >&2
+        echo "To persist across reboots, add them to /etc/sysctl.conf:" >&2
+        echo "  printf 'fs.inotify.max_user_watches = 524288\nfs.inotify.max_user_instances = 512\n' | sudo tee -a /etc/sysctl.conf" >&2
+    else
+        echo "Raise them inside your Docker VM (Docker Desktop, Colima, etc.); see:" >&2
+        echo "  https://kind.sigs.k8s.io/docs/user/known-issues/#pod-errors-due-to-too-many-open-files" >&2
+    fi
+    exit 1
+fi
+
 cp ../prometheus_alerts.yaml provisioning/prometheus/
 cp ../prometheus_rules.yaml provisioning/prometheus/
 
-# Create kind cluster with kube-scheduler resource metrics enabled
+# Create kind cluster (3 control-plane, 1 worker) with kube-scheduler resource
+# metrics enabled. Mounts are only needed on the worker, where lgtm runs.
 kind create cluster --name kubernetes-mixin --config - <<EOF
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
+kubeadmConfigPatches:
+  - |
+    kind: ClusterConfiguration
+    scheduler:
+      extraArgs:
+        authorization-always-allow-paths: "/metrics,/metrics/resources"
+        bind-address: "0.0.0.0"
 nodes:
   - role: control-plane
-    kubeadmConfigPatches:
-      - |
-        kind: ClusterConfiguration
-        scheduler:
-          extraArgs:
-            authorization-always-allow-paths: "/metrics,/metrics/resources"
-            bind-address: "0.0.0.0"
+  - role: control-plane
+  - role: control-plane
+  - role: worker
     extraMounts:
     - hostPath: "$PWD/provisioning"
       containerPath: /kubernetes-mixin/provisioning
@@ -41,7 +68,7 @@ nodes:
 EOF
 
 # Wait for cluster to be ready
-kubectl wait --for=condition=Ready nodes --all --timeout=300s
+kubectl wait --for=condition=Ready nodes --all --timeout=600s
 
 # Create kube-scheduler service for metrics access
 kubectl apply -f - <<EOF
