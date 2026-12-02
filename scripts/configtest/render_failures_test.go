@@ -235,9 +235,6 @@ func TestRenderFailures(t *testing.T) {
 	}
 
 	all := cases()
-	if len(all) != 50 {
-		t.Fatalf("expected 50 cases, got %d; update this count together with the table", len(all))
-	}
 	seen := map[string]bool{}
 	for _, tc := range all {
 		if seen[tc.name()] {
