@@ -115,6 +115,19 @@ assert utils.wrap_rule_for_labels(
   { pods_join_labels: ['label_team'], namespaceLabel: 'namespace', clusterLabel: 'cluster' }
 ).expr == '(up) * on (pod,namespace,cluster) group_left(label_team) kube_pod_labels';
 
+// Callers that do not pass additionalLabels, such as other mixins wrapping their own alerts, keep
+// their matching labels even when additionalGrouping is configured.
+local wrapperConfig = {
+  pods_join_labels: ['label_team'],
+  namespaceLabel: 'namespace',
+  clusterLabel: 'cluster',
+  additionalGrouping: { alertingRules: ['tenant'] },
+};
+assert utils.wrap_rule_for_labels({ alert: 'KubePodCrashLooping', expr: 'up' }, wrapperConfig).expr ==
+       '(up) * on (pod,namespace,cluster) group_left(label_team) kube_pod_labels';
+assert utils.wrap_rule_for_labels({ alert: 'KubePodCrashLooping', expr: 'up' }, wrapperConfig, ['tenant']).expr ==
+       '(up) * on (pod, namespace, cluster, tenant) group_left(label_team) kube_pod_labels';
+
 local additionalGrouping = (mixin + (import '../rules/windows.libsonnet')) {
   _config+:: {
     additionalGrouping+: {
