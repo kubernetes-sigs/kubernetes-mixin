@@ -54,6 +54,11 @@
     sum by (node) (kube_node_status_allocatable{%(clusterLabel)s="$cluster", %(kubeStateMetricsSelector)s, resource="memory"})
   ||| % config,
 
+  // Context Switch Queries
+  contextSwitchRatePerNode(config)::
+    'sum by (node) (rate(node_context_switches_total{%(clusterLabel)s="$cluster", %(nodeExporterSelector)s}[%(grafanaIntervalVar)s]))' % config,
+
+  // Memory Compaction Queries
   memoryCompactionStallRatePerNode(config)::
     'sum by (node) (rate(node_vmstat_compact_stall{%(clusterLabel)s="$cluster", %(nodeExporterSelector)s}[%(grafanaIntervalVar)s]))' % config,
 
