@@ -20,7 +20,7 @@ local mixin =
 local configured = mixin {
   _config+:: {
     additionalGrouping+: {
-      recordingRules: ['tenant', 'namespace', 'tenant'],
+      recordingRules: ['tenant', 'namespace', 'tenant', 'label_team'],
     },
   },
 };

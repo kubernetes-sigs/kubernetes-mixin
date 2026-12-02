@@ -32,13 +32,17 @@ local utils = import '../lib/utils.libsonnet';
       'application alerting rules',
       ['condition', 'label_excluded_from_alerts', 'owner_kind', 'phase', 'reason', 'revision', 'status']
     ),
-    local config = $._config {
-      groupingNamespacePodJobCluster: grouping.by(['namespace', 'pod', 'job', $._config.clusterLabel]),
-      groupingNamespacePodOwnerKindCluster: grouping.by(['namespace', 'pod', 'owner_kind', $._config.clusterLabel], ['job']),
-      matchingNamespacePodCluster: grouping.by(['namespace', 'pod', $._config.clusterLabel], ['job']),
-      groupingNamespaceStatefulsetJobCluster: grouping.by(['namespace', 'statefulset', 'job', $._config.clusterLabel]),
-      groupingNamespaceJobNameCluster: grouping.by(['namespace', 'job_name', $._config.clusterLabel]),
-      matchingNamespaceHorizontalpodautoscalerCluster: grouping.by(['namespace', 'horizontalpodautoscaler', $._config.clusterLabel]),
+    // The config of a rule of the kind, such as 'pod'. The labels that wrap_rule_for_labels copies from
+    // kube_<kind>_labels are left out of the grouping and matching lists: only that metric carries them,
+    // and the label-enrichment join adds them to the result.
+    local configFor(kind) = $._config {
+      local by(queryLabels, excluded=[]) = grouping.by(queryLabels, excluded + utils.enrichmentLabels($._config, kind)),
+      groupingNamespacePodJobCluster: by(['namespace', 'pod', 'job', $._config.clusterLabel]),
+      groupingNamespacePodOwnerKindCluster: by(['namespace', 'pod', 'owner_kind', $._config.clusterLabel], ['job']),
+      matchingNamespacePodCluster: by(['namespace', 'pod', $._config.clusterLabel], ['job']),
+      groupingNamespaceStatefulsetJobCluster: by(['namespace', 'statefulset', 'job', $._config.clusterLabel]),
+      groupingNamespaceJobNameCluster: by(['namespace', 'job_name', $._config.clusterLabel]),
+      matchingNamespaceHorizontalpodautoscalerCluster: by(['namespace', 'horizontalpodautoscaler', $._config.clusterLabel]),
     },
 
     groups+: [
@@ -63,6 +67,7 @@ local utils = import '../lib/utils.libsonnet';
             alert: 'KubePodCrashLooping',
           },
           {
+            kind:: 'pod',
             // We wrap kube_pod_owner with the topk() aggregator to ensure that
             // every (namespace, pod, %(clusterLabel)s) tuple is unique even if the "owner_kind"
             // label exists for 2 values. This avoids "many-to-many matching
@@ -83,7 +88,7 @@ local utils = import '../lib/utils.libsonnet';
               ) > 0
               unless on(%(matchingNamespacePodCluster)s)
               kube_pod_status_reason{%(prefixedNamespaceSelector)s%(kubeStateMetricsSelector)s, reason="SchedulingGated"} == 1
-            ||| % config,
+            ||| % configFor(self.kind),
             labels: {
               severity: 'warning',
             },
@@ -198,6 +203,7 @@ local utils = import '../lib/utils.libsonnet';
             alert: 'KubeStatefulSetGenerationMismatch',
           },
           {
+            kind:: 'statefulset',
             expr: |||
               (
                 max by(%(groupingNamespaceStatefulsetJobCluster)s) (
@@ -216,7 +222,7 @@ local utils = import '../lib/utils.libsonnet';
                   ==
                 0
               )
-            ||| % config,
+            ||| % configFor(self.kind),
             labels: {
               severity: 'warning',
             },
@@ -319,6 +325,7 @@ local utils = import '../lib/utils.libsonnet';
             'for': '15m',
           },
           {
+            kind:: 'job',
             alert: 'KubeJobNotCompleted',
             expr: |||
               time() - max by(%(groupingNamespaceJobNameCluster)s) (kube_job_status_start_time{%(prefixedNamespaceSelector)s%(kubeStateMetricsSelector)s}
@@ -326,7 +333,7 @@ local utils = import '../lib/utils.libsonnet';
               kube_job_status_active{%(prefixedNamespaceSelector)s%(kubeStateMetricsSelector)s} > 0) > %(kubeJobTimeoutDuration)s
                 unless on(%(groupingNamespaceJobNameCluster)s)
               max by(%(groupingNamespaceJobNameCluster)s) (kube_job_labels{%(prefixedNamespaceSelector)s%(kubeStateMetricsSelector)s,%(kubeJobExcludedSelector)s} == 1)
-            ||| % config,
+            ||| % configFor(self.kind),
             labels: {
               severity: 'warning',
             },
@@ -383,6 +390,7 @@ local utils = import '../lib/utils.libsonnet';
             alert: 'KubeHpaReplicasMismatch',
           },
           {
+            kind:: 'horizontalpodautoscaler',
             expr: |||
               (
                 kube_horizontalpodautoscaler_status_current_replicas{%(prefixedNamespaceSelector)s%(kubeStateMetricsSelector)s}
@@ -399,7 +407,7 @@ local utils = import '../lib/utils.libsonnet';
                   ==
                 1
               )
-            ||| % config,
+            ||| % configFor(self.kind),
             labels: {
               severity: 'warning',
             },

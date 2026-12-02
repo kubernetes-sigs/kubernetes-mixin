@@ -20,8 +20,10 @@ local configured = mixin {
     // Resource overcommit alerts retain additional grouping only in multi-cluster mode.
     showMultiCluster: true,
     additionalGrouping+: {
-      recordingRules: ['tenant'],
-      alertingRules: ['tenant'],
+      // label_team is both an additional grouping label and an enrichment payload label
+      // supplied by group_left(label_team) from kube_pod_labels.
+      recordingRules: ['tenant', 'label_team'],
+      alertingRules: ['tenant', 'label_team'],
     },
     common_join_labels: ['label_team'],
   },

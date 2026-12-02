@@ -75,6 +75,22 @@ local rejectLabelsExcludedByWithout(labels, excludedLabels, context, groupingCon
     '%s contains labels removed by without() aggregations in %s' % [groupingConfig, context]
   );
 
+// The kind of resource a rule is enriched for: the hidden `kind` field of the rule when present,
+// otherwise detected from the alert name.
+local ruleKind(rule) =
+  if 'kind' in rule then rule.kind
+  // Handle Alerts
+  else if std.objectHas(rule, 'alert') then
+    if std.startsWith(rule.alert, 'KubePod') then 'pod'
+    else if std.startsWith(rule.alert, 'KubeContainer') then 'pod'
+    else if std.startsWith(rule.alert, 'KubeStateful') then 'statefulset'
+    else if std.startsWith(rule.alert, 'KubeDeploy') then 'deployment'
+    else if std.startsWith(rule.alert, 'KubeDaemon') then 'daemonset'
+    else if std.startsWith(rule.alert, 'KubeHpa') then 'horizontalpodautoscaler'
+    else if std.startsWith(rule.alert, 'KubeJob') then 'job'
+    else 'none'
+  else 'none';
+
 local requireAlertGroupingInRecordingRules(labels, recordingLabels, context) =
   failOnConflicts(
     labels,
@@ -134,25 +150,20 @@ local requireAlertGroupingInRecordingRules(labels, recordingLabels, context) =
     then '%.1f days' % (s / 60 / 60 / 24)
     else '%.1f hours' % (s / 60 / 60),
 
+  // The labels that wrap_rule_for_labels copies onto the rules of the kind, such as 'pod', from the
+  // kube_<kind>_labels metric. Only that metric carries them, so a rule must not group or match its
+  // own metrics by them. Configurations without a list for the kind do not enrich it.
+  enrichmentLabels(config, kind):: std.get(config, '%ss_join_labels' % kind, []),
+
   // Handle adding `group left` to join labels into rule by wrapping the rule in () * on(xxx) group_left(xxx) kube_xxx_labels
   // If kind of rule is not defined try to detect rule type by alert name
   // additionalLabels are the validated additionalGrouping.alertingRules of the calling module.
   // Without them, the configured list is used as is.
+  // Rules that group by additional labels render their expression with enrichmentLabels() of the
+  // same kind excluded, which the hidden `kind` field of the rule keeps consistent with this wrapper.
   wrap_rule_for_labels(rule, config, additionalLabels=null):
     // Detect Kind of rule from name unless hidden `kind field is passed in the rule`
-    local kind =
-      if 'kind' in rule then rule.kind
-      // Handle Alerts
-      else if std.objectHas(rule, 'alert') then
-        if std.startsWith(rule.alert, 'KubePod') then 'pod'
-        else if std.startsWith(rule.alert, 'KubeContainer') then 'pod'
-        else if std.startsWith(rule.alert, 'KubeStateful') then 'statefulset'
-        else if std.startsWith(rule.alert, 'KubeDeploy') then 'deployment'
-        else if std.startsWith(rule.alert, 'KubeDaemon') then 'daemonset'
-        else if std.startsWith(rule.alert, 'KubeHpa') then 'horizontalpodautoscaler'
-        else if std.startsWith(rule.alert, 'KubeJob') then 'job'
-        else 'none'
-      else 'none';
+    local kind = ruleKind(rule);
 
     local labels = {
       join_labels: config['%ss_join_labels' % kind],
