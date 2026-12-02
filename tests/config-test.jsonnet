@@ -159,5 +159,13 @@ assert std.length(
     std.manifestJsonEx(groupRules(withNativeHistograms.prometheusAlerts.groups, 'kubernetes-system-apiserver'), '  ')
   )
 ) > 0;
+local nativeKubeletStartupExprs = [
+  rule.expr
+  for rule in groupRules(withNativeHistograms.prometheusAlerts.groups, 'kubernetes-system-kubelet')
+  if rule.alert == 'KubeletPodStartUpLatencyHigh'
+];
+assert std.length(nativeKubeletStartupExprs) == 1;
+assert std.length(std.findSubstr('topk by (cluster, instance, operation_type)', nativeKubeletStartupExprs[0])) > 0;
+assert std.length(std.findSubstr('histogram_count(rate(kubelet_pod_worker_duration_seconds', nativeKubeletStartupExprs[0])) > 0;
 
 true

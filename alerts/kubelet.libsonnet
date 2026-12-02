@@ -182,6 +182,9 @@ local utils = import '../lib/utils.libsonnet';
                      histogram_quantile(0.99,
                        sum by (%(clusterLabel)s, instance) (
                          rate(kubelet_pod_worker_duration_seconds{%(kubeletSelector)s}[5m])
+                         and topk by (%(clusterLabel)s, instance, operation_type) (1,
+                           histogram_count(rate(kubelet_pod_worker_duration_seconds{%(kubeletSelector)s}[5m]))
+                         )
                        )
                      )
                      * on(%(clusterLabel)s, instance) group_left(node)
