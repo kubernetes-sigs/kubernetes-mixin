@@ -32,6 +32,8 @@ type fixture struct {
 	config    string
 	recording bool
 	alerting  bool
+	// rawList assigns the label to the grouping lists as is, instead of as a one-element list.
+	rawList bool
 	// output is the mixin field that is rendered: prometheusRules or prometheusAlerts.
 	output string
 }
@@ -46,12 +48,16 @@ func (f fixture) snippet(label any, extraConfig string) (string, error) {
 	for _, path := range f.imports {
 		imports = append(imports, fmt.Sprintf("(import '%s')", path))
 	}
+	value := fmt.Sprintf("[%s]", encoded)
+	if f.rawList {
+		value = string(encoded)
+	}
 	var grouping []string
 	if f.recording {
-		grouping = append(grouping, fmt.Sprintf("recordingRules: [%s],", encoded))
+		grouping = append(grouping, fmt.Sprintf("recordingRules: %s,", value))
 	}
 	if f.alerting {
-		grouping = append(grouping, fmt.Sprintf("alertingRules: [%s],", encoded))
+		grouping = append(grouping, fmt.Sprintf("alertingRules: %s,", value))
 	}
 	return fmt.Sprintf(`local mixin = %s;
 (mixin {
@@ -129,6 +135,13 @@ func isolatedAlerts(module string) fixture {
 
 func (f fixture) alertingOnly() fixture {
 	f.recording = false
+	return f
+}
+
+// unwrapped assigns the label to the grouping lists directly, so a case can configure a value
+// that is not a list.
+func (f fixture) unwrapped() fixture {
+	f.rawList = true
 	return f
 }
 
@@ -224,6 +237,16 @@ func cases() []testCase {
 	}
 	add("fullRecording", fullRecording, 1, recordingConfig+" must contain only Prometheus label name strings, got number")
 	add("fullAlerting", fullAlerting, 1, alertingConfig+" must contain only Prometheus label name strings, got number")
+
+	// The grouping lists themselves have to be lists.
+	for _, value := range []struct {
+		label any
+		typ   string
+	}{{"tenant", "string"}, {nil, "null"}} {
+		want := " must be an array of Prometheus label name strings, got " + value.typ
+		add("fullRecordingUnwrapped", fullRecording.unwrapped(), value.label, recordingConfig+want)
+		add("fullAlertingUnwrapped", fullAlerting.unwrapped(), value.label, alertingConfig+want)
+	}
 
 	return cases
 }

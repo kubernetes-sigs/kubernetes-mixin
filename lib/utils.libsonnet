@@ -21,8 +21,17 @@ local unique(items) = std.foldl(
 );
 
 // The configured labels of one kind, which are empty when the configuration does not define them,
-// for example after overriding additionalGrouping without `+`.
-local configuredGroupingLabels(config, kind) = std.get(std.get(config, 'additionalGrouping', {}), kind, []);
+// for example after overriding additionalGrouping without `+`. Fails when the configuration is not
+// an object of lists.
+local configuredGroupingLabels(config, kind) =
+  local additionalGrouping = std.get(config, 'additionalGrouping', {});
+  local labels =
+    if std.type(additionalGrouping) != 'object'
+    then error 'additionalGrouping must be an object, got %s' % std.type(additionalGrouping)
+    else std.get(additionalGrouping, kind, []);
+  if std.type(labels) != 'array'
+  then error 'additionalGrouping.%s must be an array of Prometheus label name strings, got %s' % [kind, std.type(labels)]
+  else labels;
 
 local groupingLabels(queryLabels, additionalLabels) =
   std.join(', ', unique(queryLabels + additionalLabels));
