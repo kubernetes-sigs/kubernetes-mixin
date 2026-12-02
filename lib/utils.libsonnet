@@ -157,11 +157,12 @@ local requireAlertGroupingInRecordingRules(labels, recordingLabels, context) =
 
   // Handle adding `group left` to join labels into rule by wrapping the rule in () * on(xxx) group_left(xxx) kube_xxx_labels
   // If kind of rule is not defined try to detect rule type by alert name
-  // additionalLabels are the validated additionalGrouping.alertingRules of the calling module.
-  // Without them, the configured list is used as is.
+  // additionalLabels are extra matching labels, such as the validated grouping.labels of the
+  // calling module. They default to none, so callers outside the mixin keep their existing
+  // matching labels regardless of additionalGrouping.
   // Rules that group by additional labels render their expression with enrichmentLabels() of the
   // same kind excluded, which the hidden `kind` field of the rule keeps consistent with this wrapper.
-  wrap_rule_for_labels(rule, config, additionalLabels=null):
+  wrap_rule_for_labels(rule, config, additionalLabels=[]):
     // Detect Kind of rule from name unless hidden `kind field is passed in the rule`
     local kind = ruleKind(rule);
 
@@ -172,7 +173,7 @@ local requireAlertGroupingInRecordingRules(labels, recordingLabels, context) =
       metric: 'kube_%s_labels' % kind,
     };
     local additionalMatchingLabels = withoutLabels(
-      if additionalLabels == null then configuredGroupingLabels(config, 'alertingRules') else additionalLabels,
+      additionalLabels,
       labels.join_labels + ['alertname'] + (if std.objectHas(rule, 'labels') then std.objectFields(rule.labels) else [])
     );
     local matchingLabels =
