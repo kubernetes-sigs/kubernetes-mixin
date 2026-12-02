@@ -288,10 +288,19 @@ local conflictingAlertGrouping = mixin {
 };
 local conflictingAlertGroups = conflictingAlertGrouping.prometheusAlerts.groups;
 local conflictingPodAlert = findAlert(conflictingAlertGroups, 'KubePodNotReady');
-assert std.length(std.findSubstr('on(namespace, pod, cluster, eviction_signal, operation_type, label_team, tenant)', conflictingPodAlert.expr)) == 3;
+// label_team is supplied by the enrichment join only, so it is left out of every list of the alert's
+// own expression and appears only in group_left(label_team).
+assert std.length(std.findSubstr('on(namespace, pod, cluster, eviction_signal, operation_type, tenant)', conflictingPodAlert.expr)) == 3;
+assert std.length(std.findSubstr('sum by (namespace, pod, job, cluster, eviction_signal, operation_type, tenant)', conflictingPodAlert.expr)) == 1;
 assert std.length(std.findSubstr('on (pod, namespace, cluster, eviction_signal, operation_type, tenant) group_left(label_team)', conflictingPodAlert.expr)) == 1;
+assert std.length(std.findSubstr('label_team', conflictingPodAlert.expr)) == 1;
 local conflictingHPA = findAlert(conflictingAlertGroups, 'KubeHpaMaxedOut');
-assert std.length(std.findSubstr('on(namespace, horizontalpodautoscaler, cluster, eviction_signal, operation_type, label_team, tenant)', conflictingHPA.expr)) == 2;
+assert std.length(std.findSubstr('on(namespace, horizontalpodautoscaler, cluster, eviction_signal, operation_type, tenant)', conflictingHPA.expr)) == 2;
+assert std.length(std.findSubstr('label_team', conflictingHPA.expr)) == 1;
+local conflictingStatefulSet = findAlert(conflictingAlertGroups, 'KubeStatefulSetUpdateNotRolledOut');
+assert std.length(std.findSubstr('label_team', conflictingStatefulSet.expr)) == 1;
+local conflictingJob = findAlert(conflictingAlertGroups, 'KubeJobNotCompleted');
+assert std.length(std.findSubstr('label_team', conflictingJob.expr)) == 1;
 local conflictingKubeletLatency = findAlert(conflictingAlertGroups, 'KubeletPodStartUpLatencyHigh');
 assert std.length(std.findSubstr('on(cluster, instance, label_team, tenant) group_left(node)', conflictingKubeletLatency.expr)) == 1;
 local conflictingVersion = findAlert(conflictingAlertGroups, 'KubeVersionMismatch');
@@ -300,5 +309,51 @@ local conflictingClient = findAlert(conflictingAlertGroups, 'KubeClientErrors');
 assert std.length(std.findSubstr('by (cluster, instance, job, namespace, eviction_signal, operation_type, label_team, tenant)', conflictingClient.expr)) == 2;
 local conflictingVolume = findAlerts(conflictingAlertGroups, 'KubePersistentVolumeFillingUp')[0];
 assert std.length(std.findSubstr('unless on(cluster, namespace, persistentvolumeclaim, eviction_signal, operation_type, label_team, tenant)', conflictingVolume.expr)) == 2;
+
+// A label is left out of the alert's own expression only for the kinds whose join labels supply it.
+// Here only the pod alerts are enriched with label_team, so the other kinds keep it as a grouping
+// and matching label.
+local podOnlyEnrichment = mixin {
+  _config+:: {
+    additionalGrouping+: {
+      recordingRules: ['label_team'],
+      alertingRules: ['label_team'],
+    },
+    pods_join_labels: ['label_team'],
+  },
+};
+local podOnlyGroups = podOnlyEnrichment.prometheusAlerts.groups;
+local podOnlyPod = findAlert(podOnlyGroups, 'KubePodNotReady');
+assert std.length(std.findSubstr('label_team', podOnlyPod.expr)) == 1;
+assert std.length(std.findSubstr('on (pod,namespace,cluster) group_left(label_team)', podOnlyPod.expr)) == 1;
+local podOnlyStatefulSet = findAlert(podOnlyGroups, 'KubeStatefulSetUpdateNotRolledOut');
+assert std.length(std.findSubstr('max by(namespace, statefulset, job, cluster, label_team)', podOnlyStatefulSet.expr)) == 1;
+assert std.length(std.findSubstr('on(namespace, statefulset, job, cluster, label_team)', podOnlyStatefulSet.expr)) == 2;
+assert std.length(std.findSubstr('group_left', podOnlyStatefulSet.expr)) == 0;
+local podOnlyJob = findAlert(podOnlyGroups, 'KubeJobNotCompleted');
+assert std.length(std.findSubstr('max by(namespace, job_name, cluster, label_team)', podOnlyJob.expr)) == 2;
+assert std.length(std.findSubstr('group_left', podOnlyJob.expr)) == 0;
+local podOnlyHPA = findAlert(podOnlyGroups, 'KubeHpaMaxedOut');
+assert std.length(std.findSubstr('on(namespace, horizontalpodautoscaler, cluster, label_team)', podOnlyHPA.expr)) == 2;
+assert std.length(std.findSubstr('group_left', podOnlyHPA.expr)) == 0;
+
+// Without any enrichment the label is an ordinary grouping label of the alert's own expression.
+local noEnrichment = mixin {
+  _config+:: {
+    additionalGrouping+: {
+      recordingRules: ['label_team'],
+      alertingRules: ['label_team'],
+    },
+  },
+};
+local noEnrichmentPod = findAlert(noEnrichment.prometheusAlerts.groups, 'KubePodNotReady');
+assert std.length(std.findSubstr('sum by (namespace, pod, job, cluster, label_team)', noEnrichmentPod.expr)) == 1;
+assert std.length(std.findSubstr('on(namespace, pod, cluster, label_team)', noEnrichmentPod.expr)) == 3;
+assert std.length(std.findSubstr('group_left(label_team)', noEnrichmentPod.expr)) == 0;
+
+// The enrichment labels of a kind come from its configured join labels, and are empty without them.
+assert utils.enrichmentLabels({ pods_join_labels: ['label_team'] }, 'pod') == ['label_team'];
+assert utils.enrichmentLabels({ pods_join_labels: ['label_team'] }, 'job') == [];
+assert utils.enrichmentLabels({}, 'pod') == [];
 
 true
