@@ -25,7 +25,7 @@ local var = g.dashboard.variable;
     stat.new(title)
     + stat.options.withColorMode('none')
     + stat.standardOptions.withUnit(unit)
-    + stat.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval)
+    + stat.queryOptions.withInterval('$interval')
     + stat.queryOptions.withTargets([
       prometheus.new('${datasource}', query)
       + prometheus.withInstant(true),
@@ -44,7 +44,7 @@ local var = g.dashboard.variable;
         + timeSeries.fieldConfig.defaults.custom.withShowPoints('never')
         + timeSeries.fieldConfig.defaults.custom.withFillOpacity(10)
         + timeSeries.fieldConfig.defaults.custom.withSpanNulls(true)
-        + timeSeries.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval),
+        + timeSeries.queryOptions.withInterval('$interval'),
     },
 
   grafanaDashboards+:: {

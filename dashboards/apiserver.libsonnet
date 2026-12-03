@@ -32,7 +32,7 @@ local override = ts.standardOptions.override;
         + ts.options.legend.withAsTable()
         + ts.options.legend.withPlacement('right')
         + ts.options.tooltip.withMode('single')
-        + ts.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval),
+        + ts.queryOptions.withInterval('$interval'),
     },
 
   local mystatpanel(title, description, query) =
@@ -41,7 +41,7 @@ local override = ts.standardOptions.override;
     + stat.panelOptions.withGridPos(w=6)
     + stat.standardOptions.withUnit('percentunit')
     + stat.standardOptions.withDecimals(3)
-    + stat.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval)
+    + stat.queryOptions.withInterval('$interval')
     + stat.queryOptions.withTargets([
       g.query.prometheus.new(
         '${datasource}',

@@ -24,7 +24,7 @@ local timeSeries = g.panel.timeSeries;
   local gaugePanel(title, unit, query) =
     gauge.new(title)
     + gauge.standardOptions.withUnit(unit)
-    + gauge.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval)
+    + gauge.queryOptions.withInterval('$interval')
     + gauge.queryOptions.withTargets([
       prometheus.new('${datasource}', query)
       + prometheus.withInstant(true),
@@ -43,7 +43,7 @@ local timeSeries = g.panel.timeSeries;
         + timeSeries.fieldConfig.defaults.custom.withShowPoints('never')
         + timeSeries.fieldConfig.defaults.custom.withFillOpacity(10)
         + timeSeries.fieldConfig.defaults.custom.withSpanNulls(true)
-        + timeSeries.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval),
+        + timeSeries.queryOptions.withInterval('$interval'),
     },
 
   grafanaDashboards+:: {
