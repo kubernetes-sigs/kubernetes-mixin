@@ -42,6 +42,14 @@ clusterRole:
         - get
         - list
         - watch
+    - apiGroups:
+        - discovery.k8s.io
+      resources:
+        - endpointslices
+      verbs:
+        - get
+        - list
+        - watch
     - nonResourceURLs:
         - /metrics
         - /metrics/resources
@@ -98,6 +106,8 @@ config:
             relabel_configs:
               - replacement: kubernetes.default.svc.cluster.local:443
                 target_label: __address__
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: instance
               - regex: (.+)
                 replacement: /api/v1/nodes/$${1}/proxy/metrics/cadvisor
                 source_labels:
@@ -116,6 +126,8 @@ config:
             relabel_configs:
               - replacement: kubernetes.default.svc.cluster.local:443
                 target_label: __address__
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: instance
               - regex: (.+)
                 replacement: /api/v1/nodes/$${1}/proxy/metrics
                 source_labels:
@@ -149,7 +161,7 @@ config:
 
           - job_name: kube-scheduler
             kubernetes_sd_configs:
-              - role: service
+              - role: endpointslice
             relabel_configs:
               - source_labels: [__meta_kubernetes_service_name]
                 action: keep
@@ -163,7 +175,7 @@ config:
 
           - job_name: kube-scheduler-resources
             kubernetes_sd_configs:
-              - role: service
+              - role: endpointslice
             relabel_configs:
               - source_labels: [__meta_kubernetes_service_name]
                 action: keep
