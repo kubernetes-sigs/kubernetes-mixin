@@ -106,6 +106,8 @@ config:
             relabel_configs:
               - replacement: kubernetes.default.svc.cluster.local:443
                 target_label: __address__
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: instance
               - regex: (.+)
                 replacement: /api/v1/nodes/$${1}/proxy/metrics/cadvisor
                 source_labels:
@@ -124,6 +126,8 @@ config:
             relabel_configs:
               - replacement: kubernetes.default.svc.cluster.local:443
                 target_label: __address__
+              - source_labels: [__meta_kubernetes_node_name]
+                target_label: instance
               - regex: (.+)
                 replacement: /api/v1/nodes/$${1}/proxy/metrics
                 source_labels:

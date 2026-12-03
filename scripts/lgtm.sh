@@ -17,12 +17,48 @@
 
 set -ex
 
+# kind can't report which runtime it will use, so mirror its selection logic:
+# KIND_EXPERIMENTAL_PROVIDER if set, otherwise the first available of docker,
+# nerdctl (or finch), podman. A runtime is available when `<tool> -v` prints
+# "<tool> version ..." (so e.g. podman's docker shim doesn't count as docker).
+# See DetectNodeProvider in sigs.k8s.io/kind/pkg/cluster/provider.go.
+runtime_available() {
+    local out
+    out=$("$1" -v 2>/dev/null) || return 1
+    [ "$(printf '%s\n' "$out" | wc -l)" -eq 1 ] && [[ "$out" == "$2 version"* ]]
+}
+kind_runtime=""
+case "${KIND_EXPERIMENTAL_PROVIDER:-}" in
+    "") candidates="docker nerdctl finch podman" ;;
+    nerdctl) candidates="nerdctl finch" ;;
+    *) candidates="$KIND_EXPERIMENTAL_PROVIDER" ;;
+esac
+for r in $candidates; do
+    case "$r" in
+        docker) prefix="Docker" ;;
+        *) prefix="$r" ;;
+    esac
+    if runtime_available "$r" "$prefix"; then
+        kind_runtime="$r"
+        break
+    fi
+done
+if [ -z "$kind_runtime" ]; then
+    echo "ERROR: no usable container runtime for kind (tried: $candidates)" >&2
+    exit 1
+fi
+
 # Multi-node kind clusters exhaust the default inotify limits ("too many open
 # files"). Read them via a container so we see the kernel kind will actually
-# use: the host on Linux, the Docker VM on macOS/Windows.
+# use: the host on Linux, the container VM on macOS/Windows.
 # https://kind.sigs.k8s.io/docs/user/known-issues/#pod-errors-due-to-too-many-open-files
-read -r inotify_instances inotify_watches < <(docker run --rm busybox \
+inotify_limits=$("$kind_runtime" run --rm docker.io/library/busybox \
     sh -c 'echo $(cat /proc/sys/fs/inotify/max_user_instances /proc/sys/fs/inotify/max_user_watches)')
+read -r inotify_instances inotify_watches <<< "$inotify_limits"
+if ! [[ "$inotify_instances" =~ ^[0-9]+$ && "$inotify_watches" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: could not read inotify limits using $kind_runtime (got: '$inotify_limits')" >&2
+    exit 1
+fi
 if [ "$inotify_instances" -lt 512 ] || [ "$inotify_watches" -lt 524288 ]; then
     set +x
     echo "ERROR: inotify limits too low for a multi-node kind cluster" >&2
@@ -34,7 +70,7 @@ if [ "$inotify_instances" -lt 512 ] || [ "$inotify_watches" -lt 524288 ]; then
         echo "To persist across reboots, add them to /etc/sysctl.conf:" >&2
         echo "  printf 'fs.inotify.max_user_watches = 524288\nfs.inotify.max_user_instances = 512\n' | sudo tee -a /etc/sysctl.conf" >&2
     else
-        echo "Raise them inside your Docker VM (Docker Desktop, Colima, etc.); see:" >&2
+        echo "Raise them inside your container runtime VM (Docker Desktop, Colima, Podman machine, etc.); see:" >&2
         echo "  https://kind.sigs.k8s.io/docs/user/known-issues/#pod-errors-due-to-too-many-open-files" >&2
     fi
     exit 1
