@@ -171,6 +171,19 @@ local timeSeries = g.panel.timeSeries;
           )
           + prometheus.withLegendFormat('kcompactd wake: {{node}}'),
         ]),
+
+        // Share of page allocations that missed their preferred NUMA node
+        tsPanel.new('NUMA Allocation Miss Share per Node')
+        + tsPanel.standardOptions.withUnit('percentunit')
+        + tsPanel.panelOptions.withDescription('Share of page allocations that the kernel served from a NUMA node other than the preferred one: numa_miss / (numa_miss + numa_hit). Nodes without page allocations in the interval show no value. Requires node-exporter to export numa_hit and numa_miss via --collector.vmstat.fields, and a `node` label with the Kubernetes node name on node-exporter series.')
+        + tsPanel.fieldConfig.defaults.custom.withSpanNulls(false)
+        + tsPanel.queryOptions.withTargets([
+          prometheus.new(
+            '${datasource}',
+            queries.numaMissSharePerNode($._config),
+          )
+          + prometheus.withLegendFormat('{{node}}'),
+        ]),
       ];
 
       g.dashboard.new('%(dashboardNamePrefix)sCompute Resources / Nodes Overview' % $._config.grafanaK8s)

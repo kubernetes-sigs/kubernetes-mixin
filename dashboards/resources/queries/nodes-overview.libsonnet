@@ -65,4 +65,19 @@
 
   memoryCompactionDaemonWakeRatePerNode(config)::
     'sum by (node) (rate(node_vmstat_compact_daemon_wake{%(clusterLabel)s="$cluster", %(nodeExporterSelector)s}[%(grafanaIntervalVar)s]))' % config,
+
+  // NUMA allocation miss share per node: misses / (misses + hits).
+  // The counters are node-wide, so max deduplicates repeated scrapes of a node.
+  // Nodes without accounted allocations in the interval are dropped by `> 0`
+  // instead of producing NaN.
+  numaMissSharePerNode(config)::
+    local rates = {
+      miss: 'max by (node) (rate(node_vmstat_numa_miss{%(clusterLabel)s="$cluster", %(nodeExporterSelector)s, node!=""}[%(grafanaIntervalVar)s]))' % config,
+      hit: 'max by (node) (rate(node_vmstat_numa_hit{%(clusterLabel)s="$cluster", %(nodeExporterSelector)s, node!=""}[%(grafanaIntervalVar)s]))' % config,
+    };
+    |||
+      %(miss)s
+      /
+      ((%(miss)s + %(hit)s) > 0)
+    ||| % rates,
 }

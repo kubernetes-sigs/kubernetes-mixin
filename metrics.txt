@@ -123,6 +123,8 @@ node_vmstat_compact_daemon_wake
 node_vmstat_compact_fail
 node_vmstat_compact_stall
 node_vmstat_compact_success
+node_vmstat_numa_hit
+node_vmstat_numa_miss
 process_cpu_seconds_total
 process_resident_memory_bytes
 rest_client_request_duration_seconds_bucket
