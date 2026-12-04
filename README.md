@@ -54,6 +54,23 @@ To delete the cluster, run the following:
 make dev-down
 ```
 
+### Compare with kube-prometheus-stack
+
+Run both environments in separate kind clusters to compare dashboards and Prometheus queries. Each cluster has three control-plane nodes and one worker. The chart environment also needs Helm, Python 3 with venv and pip, curl, rsync, and patch. The first run downloads the pinned downstream sources and dependencies.
+
+```shell
+make kube-prometheus-stack
+make kube-prometheus-stack-port-forward
+```
+
+Keep this forward and `make dev-port-forward` running in separate terminals. Open LGTM Grafana at http://localhost:3000 and the chart's Grafana at http://127.0.0.1:3001. Prometheus is available on ports 9090 and 9091 respectively.
+
+After editing Jsonnet, run `make kube-prometheus-stack-reload`. This rebuilds the downstream kube-prometheus rules and dashboard definitions against your working tree, including uncommitted changes, and runs the Helm chart's rule and dashboard sync scripts. The direct Windows mixin inputs also come from the working tree. Startup and reload wait for healthy control-plane scrapes and check a live recording rule. The chart's staging files and private kubeconfig are under `tmp/kube-prometheus-stack/`.
+
+Dependabot checks the chart dependency in [Chart.yaml](scripts/kube-prometheus-stack/Chart.yaml) weekly. Pull requests that change the pin run the downstream sync and render the resulting chart.
+
+Run `make kube-prometheus-stack-down` to remove the chart cluster. Use `make dev-down` for LGTM.
+
 ## Releases
 
 Releases use `version-MAJOR.MINOR.PATCH` tags. See the [releases](https://github.com/kubernetes-sigs/kubernetes-mixin/releases) for changelogs and generated dashboards, alerts, and recording rules. Changelogs start with `version-0.13.0`. The `version-0.12.0` and `version-0.13.0` tags mark snapshots of the legacy `release-0.12` and `release-0.13` branches. The `master` branch contains development changes between releases.
