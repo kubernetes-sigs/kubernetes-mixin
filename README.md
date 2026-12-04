@@ -107,32 +107,6 @@ This historical matrix is based on experience and may change as compatibility is
 
 Warning: By default the expressions will generate *grafana 7.2+* compatible rules using the *$\_\_rate_interval* variable for rate functions. If you need backward compatible rules please set *grafana72: false* in your *\_config*
 
-#### Node label requirements
-
-Some dashboards and recording rules require node-exporter metrics to expose a node label containing the Kubernetes node name. This must match the `node` label exposed by kube-state-metrics (KSM) to support joins between metrics from both exporters.
-
-Node-exporter does not provide this Kubernetes-specific label by default. It must be added through the scrape configuration.
-
-For example, when discovering node-exporter pods using Kubernetes service discovery, add the following relabeling rule to the scrape job:
-
-```yaml
-relabel_configs:
-- source_labels: [__meta_kubernetes_pod_node_name]
-  target_label: node
-```
-
-When using a Prometheus Operator CRD like `ServiceMonitor`, the equivalent configuration can be added to the relevant endpont:
-
-```yaml
-relabelings:
-- sourceLabels: [__meta_kubernetes_pod_node_name]
-  targetLabel: node
-```
-
-These examples assume that Kubernetes pod metadata is available during target discovery. Other discovery mechanisms may require different source labels.
-
-The `instance` label should not be assumed to contain the Kubernetes node name, as it typically identifies the scrape target.
-
 ### Release steps
 
 Maintainers can trigger the [release workflow](.github/workflows/release.yaml) by pushing a git tag that matches the pattern: `version-*`.
@@ -271,6 +245,32 @@ $ ks apply default
 ## Using prometheus-operator
 
 TODO
+
+## Node label requirements
+
+Some dashboards and recording rules require node-exporter metrics to expose a `node` label containing the Kubernetes node name. This must match the `node` label exposed by kube-state-metrics (KSM) to support joins between metrics from both exporters.
+
+Node-exporter does not provide this Kubernetes-specific label by default. It must be added through the scrape configuration.
+
+For example, when discovering node-exporter pods using Kubernetes service discovery, add the following relabeling rule to the scrape job:
+
+```yaml
+relabel_configs:
+- source_labels: [__meta_kubernetes_pod_node_name]
+  target_label: node
+```
+
+When using a Prometheus Operator CRD like `ServiceMonitor`, the equivalent configuration can be added to the relevant endpoint:
+
+```yaml
+relabelings:
+- sourceLabels: [__meta_kubernetes_pod_node_name]
+  targetLabel: node
+```
+
+These examples assume that Kubernetes pod metadata is available during target discovery. Other discovery mechanisms may require different source labels.
+
+The `instance` label should not be assumed to contain the Kubernetes node name, as it typically identifies the scrape target.
 
 ## Multi-cluster support
 
