@@ -16,7 +16,7 @@
 {
   receiveBandwidth(config):: |||
     sum by (namespace) (
-        (%(multiplier)s * rate(container_network_receive_bytes_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s]))
+        sum by (%(clusterLabel)s,namespace,pod) (%(multiplier)s * rate(container_network_receive_bytes_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s]))
       * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
@@ -27,7 +27,7 @@
 
   transmitBandwidth(config):: |||
     sum by (namespace) (
-        (%(multiplier)s * rate(container_network_transmit_bytes_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s]))
+        sum by (%(clusterLabel)s,namespace,pod) (%(multiplier)s * rate(container_network_transmit_bytes_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s]))
       * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
@@ -60,7 +60,7 @@
 
   receivePackets(config):: |||
     sum by (namespace) (
-        rate(container_network_receive_packets_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s])
+        sum by (%(clusterLabel)s,namespace,pod) (rate(container_network_receive_packets_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s]))
       * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
@@ -71,7 +71,7 @@
 
   transmitPackets(config):: |||
     sum by (namespace) (
-        rate(container_network_transmit_packets_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s])
+        sum by (%(clusterLabel)s,namespace,pod) (rate(container_network_transmit_packets_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s]))
       * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
@@ -82,7 +82,7 @@
 
   receivePacketsDropped(config):: |||
     sum by (namespace) (
-        rate(container_network_receive_packets_dropped_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s])
+        sum by (%(clusterLabel)s,namespace,pod) (rate(container_network_receive_packets_dropped_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s]))
       * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
@@ -93,7 +93,7 @@
 
   transmitPacketsDropped(config):: |||
     sum by (namespace) (
-        rate(container_network_transmit_packets_dropped_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s])
+        sum by (%(clusterLabel)s,namespace,pod) (rate(container_network_transmit_packets_dropped_total{%(clusterLabel)s="$cluster",namespace!=""}[%(grafanaIntervalVar)s]))
       * on (%(clusterLabel)s,namespace,pod) group_left ()
         topk by (%(clusterLabel)s,namespace,pod) (
           1,
