@@ -347,6 +347,16 @@ local timeSeries = g.panel.timeSeries;
           },
         ]),
 
+        tsPanel.new('Context Switch Rate')
+        + tsPanel.standardOptions.withUnit('cps')
+        + tsPanel.queryOptions.withTargets([
+          prometheus.new(
+            '${datasource}',
+            queries.contextSwitchRate($._config),
+          )
+          + prometheus.withLegendFormat('context switches'),
+        ]),
+
         tsPanel.new('Memory Compaction Re-pack Rate')
         + tsPanel.standardOptions.withUnit('ops')
         + tsPanel.queryOptions.withTargets([
