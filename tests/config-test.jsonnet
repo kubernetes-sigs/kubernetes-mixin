@@ -168,4 +168,21 @@ assert std.length(nativeKubeletStartupExprs) == 1;
 assert std.length(std.findSubstr('topk by (cluster, instance, operation_type)', nativeKubeletStartupExprs[0])) > 0;
 assert std.length(std.findSubstr('histogram_count(rate(kubelet_pod_worker_duration_seconds', nativeKubeletStartupExprs[0])) > 0;
 
+// A negative PSI threshold leaves that pressure alert out and keeps the other one.
+local alertNames(groups) = std.set([rule.alert for rule in groupRules(groups, 'kubernetes-resources')]);
+local withPressurePercents(memory, io) = mixin {
+  _config+:: {
+    containerMemoryPressurePercent: memory,
+    containerIOPressurePercent: io,
+  },
+};
+local defaultAlerts = alertNames(mixin.prometheusAlerts.groups);
+local noMemoryAlerts = alertNames(withPressurePercents(-1, 10).prometheusAlerts.groups);
+local noPressureAlerts = alertNames(withPressurePercents(-1, -1).prometheusAlerts.groups);
+assert std.member(defaultAlerts, 'KubeContainerMemoryPressure');
+assert std.member(defaultAlerts, 'KubeContainerIOPressure');
+assert !std.member(noMemoryAlerts, 'KubeContainerMemoryPressure');
+assert std.member(noMemoryAlerts, 'KubeContainerIOPressure');
+assert std.setDiff(defaultAlerts, noPressureAlerts) == std.set(['KubeContainerMemoryPressure', 'KubeContainerIOPressure']);
+
 true
