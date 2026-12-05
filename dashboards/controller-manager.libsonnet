@@ -24,7 +24,7 @@ local var = g.dashboard.variable;
     stat.new(title)
     + stat.options.withColorMode('none')
     + stat.standardOptions.withUnit(unit)
-    + stat.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval)
+    + stat.queryOptions.withInterval('$interval')
     + stat.queryOptions.withTargets([
       prometheus.new('${datasource}', query)
       + prometheus.withInstant(true),
@@ -43,7 +43,7 @@ local var = g.dashboard.variable;
         + timeSeries.fieldConfig.defaults.custom.withShowPoints('never')
         + timeSeries.fieldConfig.defaults.custom.withFillOpacity(10)
         + timeSeries.fieldConfig.defaults.custom.withSpanNulls(true)
-        + timeSeries.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval),
+        + timeSeries.queryOptions.withInterval('$interval'),
     },
 
   grafanaDashboards+:: {
@@ -126,7 +126,9 @@ local var = g.dashboard.variable;
         + tsPanel.queryOptions.withTargets([
           prometheus.new(
             '${datasource}',
-            'histogram_quantile(0.99, sum(rate(workqueue_queue_duration_seconds_bucket{%(clusterLabel)s="$cluster", %(kubeControllerManagerSelector)s, instance=~"$instance"}[%(grafanaIntervalVar)s])) by (%(clusterLabel)s, instance, name, le))' % $._config
+            (if $._config.nativeHistograms
+             then 'histogram_quantile(0.99, sum(rate(workqueue_queue_duration_seconds{%(clusterLabel)s="$cluster", %(kubeControllerManagerSelector)s, instance=~"$instance"}[%(grafanaIntervalVar)s])) by (%(clusterLabel)s, instance, name))'
+             else 'histogram_quantile(0.99, sum(rate(workqueue_queue_duration_seconds_bucket{%(clusterLabel)s="$cluster", %(kubeControllerManagerSelector)s, instance=~"$instance"}[%(grafanaIntervalVar)s])) by (%(clusterLabel)s, instance, name, le))') % $._config
           )
           + prometheus.withLegendFormat('{{%(clusterLabel)s}} {{instance}} {{name}}' % $._config),
         ]),
@@ -166,7 +168,9 @@ local var = g.dashboard.variable;
         + tsPanel.queryOptions.withTargets([
           prometheus.new(
             '${datasource}',
-            'histogram_quantile(0.99, sum(rate(rest_client_request_duration_seconds_bucket{%(clusterLabel)s="$cluster", %(kubeControllerManagerSelector)s, instance=~"$instance", verb="POST"}[%(grafanaIntervalVar)s])) by (verb, le))' % $._config
+            (if $._config.nativeHistograms
+             then 'histogram_quantile(0.99, sum(rate(rest_client_request_duration_seconds{%(clusterLabel)s="$cluster", %(kubeControllerManagerSelector)s, instance=~"$instance", verb="POST"}[%(grafanaIntervalVar)s])) by (verb))'
+             else 'histogram_quantile(0.99, sum(rate(rest_client_request_duration_seconds_bucket{%(clusterLabel)s="$cluster", %(kubeControllerManagerSelector)s, instance=~"$instance", verb="POST"}[%(grafanaIntervalVar)s])) by (verb, le))') % $._config
           )
           + prometheus.withLegendFormat('{{verb}}'),
         ]),
@@ -176,7 +180,9 @@ local var = g.dashboard.variable;
         + tsPanel.queryOptions.withTargets([
           prometheus.new(
             '${datasource}',
-            'histogram_quantile(0.99, sum(rate(rest_client_request_duration_seconds_bucket{%(clusterLabel)s="$cluster", %(kubeControllerManagerSelector)s, instance=~"$instance", verb="GET"}[%(grafanaIntervalVar)s])) by (verb, le))' % $._config
+            (if $._config.nativeHistograms
+             then 'histogram_quantile(0.99, sum(rate(rest_client_request_duration_seconds{%(clusterLabel)s="$cluster", %(kubeControllerManagerSelector)s, instance=~"$instance", verb="GET"}[%(grafanaIntervalVar)s])) by (verb))'
+             else 'histogram_quantile(0.99, sum(rate(rest_client_request_duration_seconds_bucket{%(clusterLabel)s="$cluster", %(kubeControllerManagerSelector)s, instance=~"$instance", verb="GET"}[%(grafanaIntervalVar)s])) by (verb, le))') % $._config
           )
           + prometheus.withLegendFormat('{{verb}}'),
         ]),
