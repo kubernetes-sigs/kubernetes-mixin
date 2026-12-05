@@ -35,7 +35,7 @@ local timeSeries = g.panel.timeSeries;
         + timeSeries.fieldConfig.defaults.custom.withShowPoints('never')
         + timeSeries.fieldConfig.defaults.custom.withFillOpacity(10)
         + timeSeries.fieldConfig.defaults.custom.withSpanNulls(true)
-        + timeSeries.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval),
+        + timeSeries.queryOptions.withInterval('$interval'),
     },
 
   grafanaDashboards+:: {

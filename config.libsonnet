@@ -100,7 +100,12 @@
 
       // The default refresh time for all dashboards, default to 10s
       refresh: '10s',
-      minimumTimeInterval: '1m',
+
+      // Panels' min interval follows the `interval` dashboard variable. Its default, 'auto',
+      // divides the time range into intervalAutoCount steps, but not below minimumTimeInterval.
+      minimumTimeInterval: if $._config.grafana72 then '15s' else '1m',
+      intervalAutoCount: 300,
+      intervalOptions: ['15s', '30s', '1m', '5m', '15m', '30m', '1h', '6h', '1d'],
 
       // Timezone for Grafana dashboards:: UTC, browser, ...
       grafanaTimezone: 'UTC',
@@ -155,5 +160,9 @@
 
     // Controls workload_type label value format: false = lowercase, true = PascalCase
     usePascalCaseForWorkloadTypeLabelValues: false,
+
+    // Generate rules/alerts/dashboards that consume native histograms
+    // instead of classic _bucket-based ones.
+    nativeHistograms: false,
   },
 }
