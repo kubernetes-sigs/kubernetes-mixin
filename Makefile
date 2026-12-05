@@ -22,7 +22,7 @@ JB_BIN=$(BIN_DIR)/jb
 JSONNET_BIN=$(BIN_DIR)/jsonnet
 JSONNETLINT_BIN=$(BIN_DIR)/jsonnet-lint
 JSONNETFMT_BIN=$(BIN_DIR)/jsonnetfmt
-MD_FILES = $(shell find . \( -type d -name '.vale' -o -type d -name 'vendor' \) -prune -o -type f -name "*.md" -print)
+MD_FILES = $(shell find . \( -type d -name '.vale' -o -type d -name 'tmp' -o -type d -name 'vendor' \) -prune -o -type f -name "*.md" -print)
 MARKDOWNFMT_BIN=$(BIN_DIR)/markdownfmt
 VALE_BIN=$(BIN_DIR)/vale
 PROMTOOL_BIN=$(BIN_DIR)/promtool
@@ -78,6 +78,19 @@ dev-reload: clean-dashboards clean-alerts clean-rules generate lint
 dev-down:
 	kind delete cluster --name kubernetes-mixin
 
+.PHONY: kube-prometheus-stack kube-prometheus-stack-reload kube-prometheus-stack-port-forward kube-prometheus-stack-down
+kube-prometheus-stack: $(JB_BIN) $(JSONNET_BIN)
+	PATH="$(BIN_DIR):$$PATH" ./scripts/kube-prometheus-stack/dev.sh up
+
+kube-prometheus-stack-reload: $(JB_BIN) $(JSONNET_BIN)
+	PATH="$(BIN_DIR):$$PATH" ./scripts/kube-prometheus-stack/dev.sh reload
+
+kube-prometheus-stack-port-forward:
+	./scripts/kube-prometheus-stack/dev.sh port-forward
+
+kube-prometheus-stack-down:
+	./scripts/kube-prometheus-stack/dev.sh down
+
 clean-alerts:
 	rm -f prometheus_alerts.yaml
 
@@ -102,7 +115,7 @@ fmt: jsonnet-fmt markdownfmt
 
 .PHONY: jsonnet-fmt
 jsonnet-fmt: $(JSONNETFMT_BIN)
-	@find . -name 'vendor' -prune -o -name '*.libsonnet' -print -o -name '*.jsonnet' -print | \
+	@find . -name 'tmp' -prune -o -name 'vendor' -prune -o -name '*.libsonnet' -print -o -name '*.jsonnet' -print | \
 		xargs -n 1 -P $(NPROC) -- $(JSONNETFMT_BIN) $(JSONNETFMT_ARGS) -i
 
 .PHONY: markdownfmt
@@ -139,7 +152,7 @@ lint: jsonnet-lint alerts-lint dashboards-lint vale pint-lint
 
 .PHONY: jsonnet-lint
 jsonnet-lint: $(JSONNETLINT_BIN) $(JSONNET_VENDOR)
-	@find . -name 'vendor' -prune -o -name '*.libsonnet' -print -o -name '*.jsonnet' -print | \
+	@find . -name 'tmp' -prune -o -name 'vendor' -prune -o -name '*.libsonnet' -print -o -name '*.jsonnet' -print | \
 		xargs -n 1 -P $(NPROC) -- $(JSONNETLINT_BIN) -J vendor
 
 .PHONY: alerts-lint
