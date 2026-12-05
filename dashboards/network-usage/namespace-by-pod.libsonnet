@@ -32,7 +32,7 @@ local timeSeries = g.panel.timeSeries;
         + timeSeries.options.legend.withPlacement('right')
         + timeSeries.options.tooltip.withMode('single')
         + timeSeries.fieldConfig.defaults.custom.withShowPoints('never')
-        + timeSeries.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval),
+        + timeSeries.queryOptions.withInterval('$interval'),
     },
 
   grafanaDashboards+:: {
@@ -80,7 +80,7 @@ local timeSeries = g.panel.timeSeries;
             value: 7000000000,  // 7Gbps
           },
         ])
-        + gauge.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval)
+        + gauge.queryOptions.withInterval('$interval')
         + gauge.queryOptions.withTargets([
           prometheus.new(
             '${datasource}', queries.gaugeReceiveBandwidth($._config)
@@ -93,7 +93,7 @@ local timeSeries = g.panel.timeSeries;
         + gauge.standardOptions.withUnit($._config.units.network)
         + gauge.standardOptions.withMin(0)
         + gauge.standardOptions.withMax(10000000000)  // 10Gbps
-        + gauge.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval)
+        + gauge.queryOptions.withInterval('$interval')
         + gauge.standardOptions.thresholds.withSteps([
           {
             color: 'dark-green',

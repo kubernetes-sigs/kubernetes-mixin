@@ -35,7 +35,7 @@ local timeSeries = g.panel.timeSeries;
         + timeSeries.fieldConfig.defaults.custom.withShowPoints('never')
         + timeSeries.fieldConfig.defaults.custom.withFillOpacity(10)
         + timeSeries.fieldConfig.defaults.custom.withSpanNulls(true)
-        + timeSeries.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval),
+        + timeSeries.queryOptions.withInterval('$interval'),
     },
 
   grafanaDashboards+:: {
@@ -141,6 +141,35 @@ local timeSeries = g.panel.timeSeries;
             queries.memoryUtilizationPerNode($._config),
           )
           + prometheus.withLegendFormat('{{node}}'),
+        ]),
+
+        // Memory compaction re-pack rate per node (direct stall/fail/success + kcompactd wake)
+        tsPanel.new('Memory Compaction Re-pack Rate per Node')
+        + tsPanel.standardOptions.withUnit('ops')
+        + tsPanel.queryOptions.withTargets([
+          prometheus.new(
+            '${datasource}',
+            queries.memoryCompactionStallRatePerNode($._config),
+          )
+          + prometheus.withLegendFormat('stall: {{node}}'),
+
+          prometheus.new(
+            '${datasource}',
+            queries.memoryCompactionFailRatePerNode($._config),
+          )
+          + prometheus.withLegendFormat('fail: {{node}}'),
+
+          prometheus.new(
+            '${datasource}',
+            queries.memoryCompactionSuccessRatePerNode($._config),
+          )
+          + prometheus.withLegendFormat('success: {{node}}'),
+
+          prometheus.new(
+            '${datasource}',
+            queries.memoryCompactionDaemonWakeRatePerNode($._config),
+          )
+          + prometheus.withLegendFormat('kcompactd wake: {{node}}'),
         ]),
       ];
 

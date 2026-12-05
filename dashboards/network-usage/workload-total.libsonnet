@@ -34,7 +34,7 @@ local timeSeries = g.panel.timeSeries;
         + timeSeries.fieldConfig.defaults.custom.withShowPoints('never')
         + timeSeries.fieldConfig.defaults.custom.withFillOpacity(10)
         + timeSeries.fieldConfig.defaults.custom.withSpanNulls(true)
-        + timeSeries.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval),
+        + timeSeries.queryOptions.withInterval('$interval'),
     },
 
   grafanaDashboards+:: {
@@ -56,7 +56,7 @@ local timeSeries = g.panel.timeSeries;
         + barGauge.standardOptions.withUnit($._config.units.network)
         + barGauge.standardOptions.color.withMode('fixed')
         + barGauge.standardOptions.color.withFixedColor('green')
-        + barGauge.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval)
+        + barGauge.queryOptions.withInterval('$interval')
         + barGauge.queryOptions.withTargets([
           prometheus.new(
             '${datasource}',
@@ -71,7 +71,7 @@ local timeSeries = g.panel.timeSeries;
         + barGauge.standardOptions.withUnit($._config.units.network)
         + barGauge.standardOptions.color.withMode('fixed')
         + barGauge.standardOptions.color.withFixedColor('green')
-        + barGauge.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval)
+        + barGauge.queryOptions.withInterval('$interval')
         + barGauge.queryOptions.withTargets([
           prometheus.new(
             '${datasource}',
@@ -86,7 +86,7 @@ local timeSeries = g.panel.timeSeries;
         + barGauge.standardOptions.withUnit($._config.units.network)
         + barGauge.standardOptions.color.withMode('fixed')
         + barGauge.standardOptions.color.withFixedColor('green')
-        + barGauge.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval)
+        + barGauge.queryOptions.withInterval('$interval')
         + barGauge.queryOptions.withTargets([
           prometheus.new(
             '${datasource}',
@@ -101,7 +101,7 @@ local timeSeries = g.panel.timeSeries;
         + barGauge.standardOptions.withUnit($._config.units.network)
         + barGauge.standardOptions.color.withMode('fixed')
         + barGauge.standardOptions.color.withFixedColor('green')
-        + barGauge.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval)
+        + barGauge.queryOptions.withInterval('$interval')
         + barGauge.queryOptions.withTargets([
           prometheus.new(
             '${datasource}',

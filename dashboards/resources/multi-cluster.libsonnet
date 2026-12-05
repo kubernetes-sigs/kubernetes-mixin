@@ -26,7 +26,7 @@ local timeSeries = g.panel.timeSeries;
     stat.new(title)
     + stat.options.withColorMode('none')
     + stat.standardOptions.withUnit(unit)
-    + stat.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval)
+    + stat.queryOptions.withInterval('$interval')
     + stat.queryOptions.withTargets([
       prometheus.new('${datasource}', query)
       + prometheus.withInstant(true),
@@ -42,7 +42,7 @@ local timeSeries = g.panel.timeSeries;
         + timeSeries.options.legend.withPlacement('right')
         + timeSeries.options.tooltip.withMode('single')
         + timeSeries.fieldConfig.defaults.custom.withShowPoints('never')
-        + timeSeries.queryOptions.withInterval($._config.grafanaK8s.minimumTimeInterval),
+        + timeSeries.queryOptions.withInterval('$interval'),
     },
 
   grafanaDashboards+::
