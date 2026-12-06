@@ -105,7 +105,7 @@
             )
             +
             # errors
-            sum by (%(clusterLabel)s) (rate(apiserver_request_total{%(kubeApiserverSelector)s,%(kubeApiserverReadSelector)s,code=~"5.."}[%(window)s]))
+            sum by (%(clusterLabel)s) (rate(apiserver_request_total{%(kubeApiserverSelector)s,%(kubeApiserverReadSelector)s,%(kubeApiserverNonStreamingSelector)s,code=~"5.."}[%(window)s]))
           )
         ||| % {
           clusterLabel: $._config.clusterLabel,
@@ -128,7 +128,7 @@
             )
             +
             # errors
-            sum by (%(clusterLabel)s) (rate(apiserver_request_total{%(kubeApiserverSelector)s,%(kubeApiserverWriteSelector)s,code=~"5.."}[%(window)s]))
+            sum by (%(clusterLabel)s) (rate(apiserver_request_total{%(kubeApiserverSelector)s,%(kubeApiserverWriteSelector)s,%(kubeApiserverNonStreamingSelector)s,code=~"5.."}[%(window)s]))
           )
         ||| % {
           clusterLabel: $._config.clusterLabel,
@@ -141,11 +141,12 @@
 
     local totalExpr(verb, window) =
       |||
-        sum by (%(clusterLabel)s) (rate(apiserver_request_total{%(kubeApiserverSelector)s,%(verbSelector)s}[%(window)s]))
+        sum by (%(clusterLabel)s) (rate(apiserver_request_total{%(kubeApiserverSelector)s,%(verbSelector)s,%(kubeApiserverNonStreamingSelector)s}[%(window)s]))
       ||| % {
         clusterLabel: $._config.clusterLabel,
         window: window,
         kubeApiserverSelector: $._config.kubeApiserverSelector,
+        kubeApiserverNonStreamingSelector: $._config.kubeApiserverNonStreamingSelector,
         verbSelector: if verb == 'read' then $._config.kubeApiserverReadSelector else $._config.kubeApiserverWriteSelector,
       },
 
