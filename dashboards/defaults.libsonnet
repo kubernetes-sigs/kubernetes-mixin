@@ -19,7 +19,8 @@ local var = g.dashboard.variable;
 {
   local kubernetesMixin = self,
   local grafanaDashboards = super.grafanaDashboards,
-  local grafanaK8s = kubernetesMixin._config.grafanaK8s,
+  // Keeps the defaults for configs that override grafanaK8s without '+:'.
+  local grafanaK8s = (import '../config.libsonnet')._config.grafanaK8s + kubernetesMixin._config.grafanaK8s,
 
   local intervalVariable =
     var.interval.new('interval', grafanaK8s.intervalOptions)
