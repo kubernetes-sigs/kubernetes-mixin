@@ -19,13 +19,13 @@
 
 The NOTICE file lists contributors who could not be reached to sign the CNCF
 CLA. Once a contributor signs (passes) the CLA they no longer need to be listed.
-This script reads an EasyCLA status report -- a GitHub gist containing a
-markdown table -- and removes every "Submitted on behalf of a third-party" line
-from the NOTICE file whose contributor is marked "CLA Passed = Yes".
+By default, use the authenticated GitHub CLI (gh) to check open and closed
+pull requests in kubernetes-sigs/kubernetes-mixin. The "cncf-cla: yes" label
+identifies the PR author. EasyCLA bot comments identify individual committers
+by login. Only NOTICE entries with a matching GitHub handle can be removed
+using this evidence.
 
-The gist is identified by a URL passed on the command line, so the report data
-is never hard-coded into this repository. A local file path may also be passed
-instead of a URL (useful for testing).
+Alternatively, pass an EasyCLA status report as a gist URL or local file path.
 
 The gist is expected to contain a markdown table with (at least) these columns:
 
@@ -38,12 +38,14 @@ Matching against NOTICE lines:
     against report rows that have no linked GitHub account ("(none)").
 
 Usage:
-    scripts/prune-cla-passed.py <gist-url-or-file> [--notice PATH] [--dry-run]
+    scripts/prune-cla-passed.py [gist-url-or-file] [--notice PATH] [--dry-run]
 """
 
 import argparse
+import json
 import os
 import re
+import subprocess
 import sys
 import urllib.request
 from urllib.parse import urlparse, urlunparse
@@ -56,6 +58,42 @@ UNKNOWN_RE = re.compile(r"^(.*) \(GitHub handle unknown\)$")
 PASSED_VALUES = {"yes", "y", "true", "signed", "passed"}
 # Placeholder used in the report when no GitHub account is linked.
 NO_HANDLE = "(none)"
+
+REPO = "kubernetes-sigs/kubernetes-mixin"
+SIGNED_LOGIN_RE = re.compile(
+    r"<li>\s*:white_check_mark:\s+login:\s+@?([\w-]+)\s+/\s+name:", re.ASCII
+)
+
+
+def github_rows(endpoint, query):
+    """Read the selected records across all pages, failing before any edits."""
+    command = [
+        "gh", "api", "--hostname", "github.com", "--paginate",
+        f"repos/{REPO}/{endpoint}", "--jq", query + " | @json",
+    ]
+    result = subprocess.run(command, check=True, stdout=subprocess.PIPE, encoding="utf-8")
+    return [json.loads(line) for line in result.stdout.split("\n") if line]
+
+
+def load_github_evidence():
+    """Map each CLA-passed login to a PR or bot comment confirming the match."""
+    evidence = {}
+    # GitHub's issues endpoint supports label filtering and includes PRs.
+    for login, url in github_rows(
+        "issues?state=all&labels=cncf-cla%3A%20yes&per_page=100",
+        ".[] | select(.pull_request and .user.login)"
+        ' | select(all(.labels[]; .name != "cncf-cla: no")) | [.user.login, .html_url]',
+    ):
+        evidence.setdefault(login.lower(), url)
+
+    for body, url in github_rows(
+        "issues/comments?per_page=100",
+        '.[] | select(.user.login == "linux-foundation-easycla[bot]")'
+        ' | select(.html_url | contains("/pull/")) | [.body, .html_url]',
+    ):
+        for login in SIGNED_LOGIN_RE.findall(body):
+            evidence[login.lower()] = url
+    return evidence
 
 
 def to_raw_url(url):
@@ -171,12 +209,13 @@ def should_remove(line, passed_handles, passed_anon_names):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Remove CLA-passed contributors from the NOTICE file using "
-        "an EasyCLA status gist."
+        description=f"Remove CLA-passed contributors from NOTICE using {REPO} "
+        "PR labels and EasyCLA comments (requires authenticated gh)."
     )
     parser.add_argument(
         "gist",
-        help="URL of the EasyCLA status gist (or a local file path to the report).",
+        nargs="?",
+        help="Use this EasyCLA report (gist URL or local path) instead of GitHub PRs.",
     )
     default_notice = os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "NOTICE"
@@ -193,23 +232,26 @@ def main():
     )
     args = parser.parse_args()
 
-    try:
-        report_text = load_report(args.gist)
-    except Exception as err:  # noqa: BLE001 - surface a friendly message
-        print(f"Error: failed to read report from {args.gist!r}: {err}", file=sys.stderr)
-        return 1
-
-    try:
-        passed_handles, passed_anon_names = parse_passed(report_text)
-    except ValueError as err:
-        print(f"Error: {err}", file=sys.stderr)
-        return 1
-
-    print(
-        f"Report lists {len(passed_handles)} CLA-passed GitHub handles "
-        f"and {len(passed_anon_names)} CLA-passed unlinked contributors.",
-        file=sys.stderr,
-    )
+    evidence = {}
+    if args.gist:
+        try:
+            passed_handles, passed_anon_names = parse_passed(load_report(args.gist))
+        except (OSError, ValueError) as err:
+            print(f"Error reading report from {args.gist!r}: {err}", file=sys.stderr)
+            return 1
+        print(
+            f"Report lists {len(passed_handles)} CLA-passed GitHub handles "
+            f"and {len(passed_anon_names)} CLA-passed unlinked contributors.",
+            file=sys.stderr,
+        )
+    else:
+        print(f"Checking PR labels and EasyCLA comments in {REPO}...", file=sys.stderr)
+        try:
+            evidence = load_github_evidence()
+        except (OSError, subprocess.CalledProcessError, ValueError) as err:
+            print(f"Error reading CLA evidence from GitHub: {err}", file=sys.stderr)
+            return 1
+        passed_handles, passed_anon_names = evidence.keys(), set()
 
     with open(args.notice, encoding="utf-8") as handle:
         lines = handle.readlines()
@@ -227,9 +269,11 @@ def main():
         print("No NOTICE entries matched a CLA-passed contributor. Nothing to do.")
         return 0
 
-    print(f"Removing {len(removed)} entries from {args.notice}:", file=sys.stderr)
+    action = "Would remove" if args.dry_run else "Removing"
+    print(f"{action} {len(removed)} entries from {args.notice}:", file=sys.stderr)
     for entry in removed:
-        print(f"  - {entry}", file=sys.stderr)
+        url = evidence.get(entry[1:].lower()) if entry.startswith("@") else None
+        print(f"  - {entry}" + (f" ({url})" if url else ""), file=sys.stderr)
 
     if args.dry_run:
         print("Dry run: NOTICE file left unchanged.", file=sys.stderr)
