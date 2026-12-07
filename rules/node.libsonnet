@@ -33,6 +33,7 @@ local utils = import '../lib/utils.libsonnet';
     local config = $._config {
       groupingCluster: grouping.by([$._config.clusterLabel]),
       groupingClusterNode: grouping.by([$._config.clusterLabel, 'node']),
+      groupingClusterNodeCpu: grouping.by([$._config.clusterLabel, 'node', 'cpu']),
       groupingClusterNamespacePod: grouping.by([$._config.clusterLabel, 'namespace', $._config.podLabel]),
       groupingClusterNodeNamespacePod: grouping.by([$._config.clusterLabel, 'node', 'namespace', $._config.podLabel]),
       matchingClusterNamespacePod: grouping.by([$._config.clusterLabel, 'namespace', $._config.podLabel], ['container', 'node']),
@@ -61,7 +62,14 @@ local utils = import '../lib/utils.libsonnet';
           {
             // This rule gives the number of CPUs per node.
             record: 'node:node_num_cpu:sum',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              count by (%(groupingClusterNode)s) (
+                # Distinct CPUs: a replaced node-exporter pod's series can stay for the lookback beside its successor's.
+                count by (%(groupingClusterNodeCpu)s) (
+                  %(series)s
+                )
+              )
+            ||| % (config { series: utils.nodeFromInfo($._config, 'node_cpu_seconds_total{mode="idle",%(nodeExporterSelector)s}' % $._config, 4) }) else |||
               count by (%(groupingClusterNode)s) (
                 node_cpu_seconds_total{mode="idle",%(nodeExporterSelector)s}
                 * on (%(matchingClusterNamespacePod)s) group_left(node)
@@ -87,7 +95,13 @@ local utils = import '../lib/utils.libsonnet';
           {
             // This rule gives cpu utilization per node.
             record: 'node:node_cpu_utilization:ratio_rate5m',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              avg by (%(groupingClusterNode)s) (
+                sum without (mode) (
+                  %(series)s
+                )
+              )
+            ||| % (config { series: utils.nodeFromInfo($._config, 'rate(node_cpu_seconds_total{mode!="idle",mode!="iowait",mode!="steal",%(nodeExporterSelector)s}[5m])' % $._config, 4) }) else |||
               avg by (%(groupingClusterNode)s) (
                 sum without (mode) (
                   rate(node_cpu_seconds_total{mode!="idle",mode!="iowait",mode!="steal",%(nodeExporterSelector)s}[5m])

@@ -30,6 +30,7 @@ local utils = import '../lib/utils.libsonnet';
     ),
     local config = $._config {
       groupingClusterNamespacePodContainer: grouping.by([$._config.clusterLabel, 'namespace', 'pod', 'container']),
+      groupingClusterNamespacePodContainerNode: grouping.by([$._config.clusterLabel, 'namespace', 'pod', 'container', 'node']),
       groupingClusterNamespacePod: grouping.by([$._config.clusterLabel, 'namespace', 'pod']),
       groupingClusterNamespacePodNode: grouping.by([$._config.clusterLabel, 'namespace', 'pod', 'node']),
       groupingNamespacePodCluster: grouping.by(['namespace', 'pod', $._config.clusterLabel]),
@@ -63,7 +64,11 @@ local utils = import '../lib/utils.libsonnet';
             // more useable in dashboards.  Also, allows us to do things like
             // quantile_over_time(...) which would otherwise not be possible.
             record: 'node_namespace_pod_container:container_cpu_usage_seconds_total:sum_rate5m',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              sum by (%(groupingClusterNamespacePodContainerNode)s) (
+                %(series)s
+              )
+            ||| % (config { series: utils.nodeFromInfo($._config, 'rate(container_cpu_usage_seconds_total{%(cadvisorSelector)s, image!=""}[5m])' % $._config, 2) }) else |||
               sum by (%(groupingClusterNamespacePodContainer)s) (
                 rate(container_cpu_usage_seconds_total{%(cadvisorSelector)s, image!=""}[5m])
               ) * on (%(matchingClusterNamespacePod)s) group_left(node) topk by (%(matchingClusterNamespacePod)s) (
@@ -73,7 +78,11 @@ local utils = import '../lib/utils.libsonnet';
           },
           {
             record: 'node_namespace_pod_container:container_cpu_usage_seconds_total:sum_irate',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              sum by (%(groupingClusterNamespacePodContainerNode)s) (
+                %(series)s
+              )
+            ||| % (config { series: utils.nodeFromInfo($._config, 'irate(container_cpu_usage_seconds_total{%(cadvisorSelector)s, image!=""}[5m])' % $._config, 2) }) else |||
               sum by (%(groupingClusterNamespacePodContainer)s) (
                 irate(container_cpu_usage_seconds_total{%(cadvisorSelector)s, image!=""}[5m])
               ) * on (%(matchingClusterNamespacePod)s) group_left(node) topk by (%(matchingClusterNamespacePod)s) (
@@ -88,7 +97,9 @@ local utils = import '../lib/utils.libsonnet';
         rules: [
           {
             record: 'node_namespace_pod_container:container_memory_working_set_bytes',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              %(series)s
+            ||| % { series: utils.nodeFromInfo($._config, 'container_memory_working_set_bytes{%(cadvisorSelector)s, image!=""}' % $._config) } else |||
               container_memory_working_set_bytes{%(cadvisorSelector)s, image!=""}
               * on (%(matchingClusterNamespacePod)s) group_left(node) topk by(%(matchingClusterNamespacePod)s) (1,
                 max by(%(groupingClusterNamespacePodNode)s) (kube_pod_info{node!=""})
@@ -102,7 +113,9 @@ local utils = import '../lib/utils.libsonnet';
         rules: [
           {
             record: 'node_namespace_pod_container:container_memory_rss',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              %(series)s
+            ||| % { series: utils.nodeFromInfo($._config, 'container_memory_rss{%(cadvisorSelector)s, image!=""}' % $._config) } else |||
               container_memory_rss{%(cadvisorSelector)s, image!=""}
               * on (%(matchingClusterNamespacePod)s) group_left(node) topk by(%(matchingClusterNamespacePod)s) (1,
                 max by(%(groupingClusterNamespacePodNode)s) (kube_pod_info{node!=""})
@@ -116,7 +129,9 @@ local utils = import '../lib/utils.libsonnet';
         rules: [
           {
             record: 'node_namespace_pod_container:container_memory_cache',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              %(series)s
+            ||| % { series: utils.nodeFromInfo($._config, 'container_memory_cache{%(cadvisorSelector)s, image!=""}' % $._config) } else |||
               container_memory_cache{%(cadvisorSelector)s, image!=""}
               * on (%(matchingClusterNamespacePod)s) group_left(node) topk by(%(matchingClusterNamespacePod)s) (1,
                 max by(%(groupingClusterNamespacePodNode)s) (kube_pod_info{node!=""})
@@ -130,7 +145,9 @@ local utils = import '../lib/utils.libsonnet';
         rules: [
           {
             record: 'node_namespace_pod_container:container_memory_swap',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              %(series)s
+            ||| % { series: utils.nodeFromInfo($._config, 'container_memory_swap{%(cadvisorSelector)s, image!=""}' % $._config) } else |||
               container_memory_swap{%(cadvisorSelector)s, image!=""}
               * on (%(matchingClusterNamespacePod)s) group_left(node) topk by(%(matchingClusterNamespacePod)s) (1,
                 max by(%(groupingClusterNamespacePodNode)s) (kube_pod_info{node!=""})

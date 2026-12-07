@@ -30,6 +30,7 @@ local utils = import '../lib/utils.libsonnet';
     local config = $._config {
       groupingClusterInstance: grouping.by([$._config.clusterLabel, 'instance']),
       groupingClusterInstanceLe: grouping.by([$._config.clusterLabel, 'instance', 'le']),
+      groupingClusterInstanceLeNode: grouping.by([$._config.clusterLabel, 'instance', 'le', 'node']),
       groupingClusterInstanceNode: grouping.by([$._config.clusterLabel, 'instance', 'node']),
       matchingClusterInstance: grouping.by([$._config.clusterLabel, 'instance'], ['node', 'operation_type']),
     },
@@ -40,7 +41,21 @@ local utils = import '../lib/utils.libsonnet';
         rules: [
           {
             record: 'node_quantile:kubelet_pleg_relist_duration_seconds:histogram_quantile',
-            expr: (if $._config.nativeHistograms then |||
+            expr: (if $._config.useInfoForNodes && $._config.nativeHistograms then |||
+                     histogram_quantile(
+                       %(quantile)s,
+                       sum by (%(groupingClusterInstanceNode)s) (
+                         %(series)s
+                       )
+                     )
+                   ||| else if $._config.useInfoForNodes then |||
+                     histogram_quantile(
+                       %(quantile)s,
+                       sum by (%(groupingClusterInstanceLeNode)s) (
+                         %(series)s
+                       )
+                     )
+                   ||| else if $._config.nativeHistograms then |||
                      histogram_quantile(
                        %(quantile)s,
                        sum(rate(kubelet_pleg_relist_duration_seconds{%(kubeletSelector)s}[5m])) by (%(groupingClusterInstance)s)
@@ -54,7 +69,11 @@ local utils = import '../lib/utils.libsonnet';
                        * on(%(matchingClusterInstance)s) group_left (node)
                        max by (%(groupingClusterInstanceNode)s) (kubelet_node_name{%(kubeletSelector)s})
                      )
-                   |||) % ({ quantile: quantile } + config),
+                   |||) % ({
+                             quantile: quantile,
+                             // Only the info() branches use it.
+                             series: utils.nodeFromInfo($._config, 'rate(kubelet_pleg_relist_duration_seconds%s{%s}[5m])' % [if $._config.nativeHistograms then '' else '_bucket', $._config.kubeletSelector], 4),
+                           } + config),
             labels: {
               quantile: quantile,
             },

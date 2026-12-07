@@ -1,0 +1,79 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Verifies infoNodeLabel: "node" keeps the node label intact instead of deleting it in a trailing label_replace().
+
+rule_files:
+- ../../tmp/info/rules-node-label.yaml
+- ../../tmp/info/alerts-node-label.yaml
+
+evaluation_interval: 1m
+
+tests:
+- name: infoNodeLabel=node preserves node on non-aggregating and aggregating rules
+  interval: 1m
+  input_series:
+  - series: 'target_info{job="cadvisor", instance="10.0.0.1:10250", node="node-1"}'
+    values: '1x10'
+  - series: 'container_memory_working_set_bytes{cluster="kubernetes", job="cadvisor", instance="10.0.0.1:10250", namespace="ns", pod="pod-a", container="app", image="app:1"}'
+    values: '100x10'
+  - series: 'target_info{job="node-exporter", instance="10.0.1.1:9100", node="node-1"}'
+    values: '1x10'
+  - series: 'node_cpu_seconds_total{cluster="kubernetes", job="node-exporter", instance="10.0.1.1:9100", cpu="0", mode="idle"}'
+    values: '0+60x10'
+  promql_expr_test:
+  - eval_time: 10m
+    expr: node_namespace_pod_container:container_memory_working_set_bytes
+    exp_samples:
+    - value: 100
+      labels: 'node_namespace_pod_container:container_memory_working_set_bytes{cluster="kubernetes", job="cadvisor", instance="10.0.0.1:10250", namespace="ns", pod="pod-a", container="app", image="app:1", node="node-1"}'
+  - eval_time: 10m
+    expr: node:node_num_cpu:sum
+    exp_samples:
+    - value: 1
+      labels: 'node:node_num_cpu:sum{cluster="kubernetes", node="node-1"}'
+
+- name: infoNodeLabel=node attaches node on certificate alerts and keeps kubelets without a node
+  interval: 1m
+  input_series:
+  - series: 'target_info{job="kubelet", instance="10.0.0.1:10250", node="node-1"}'
+    values: '1x5'
+  - series: 'kubelet_certificate_manager_client_ttl_seconds{cluster="kubernetes", job="kubelet", instance="10.0.0.1:10250"}'
+    values: '172800x5'
+  - series: 'kubelet_certificate_manager_client_ttl_seconds{cluster="kubernetes", job="kubelet", instance="10.0.0.9:10250"}'
+    values: '172800x5'
+  alert_rule_test:
+  - eval_time: 5m
+    alertname: KubeletClientCertificateExpiration
+    exp_alerts:
+    - exp_labels:
+        cluster: kubernetes
+        instance: 10.0.0.1:10250
+        job: kubelet
+        node: node-1
+        severity: warning
+      exp_annotations:
+        summary: "Kubelet client certificate is about to expire."
+        description: "Client certificate for Kubelet on node node-1 expires in 2d 0h 0m 0s."
+        runbook_url: https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubeletclientcertificateexpiration
+    - exp_labels:
+        cluster: kubernetes
+        instance: 10.0.0.9:10250
+        job: kubelet
+        severity: warning
+      exp_annotations:
+        summary: "Kubelet client certificate is about to expire."
+        description: "Client certificate for Kubelet on node  expires in 2d 0h 0m 0s."
+        runbook_url: https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubeletclientcertificateexpiration

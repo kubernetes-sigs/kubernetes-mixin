@@ -77,6 +77,7 @@ The tables below document known metric requirements and historical compatibility
 - Older scheduler rules and dashboards use `scheduler_e2e_scheduling_duration_seconds` and `scheduler_binding_duration_seconds`, which Kubernetes removed. In `version-1.3.0`, [#1111](https://github.com/kubernetes-sigs/kubernetes-mixin/pull/1111) replaced the e2e metric with `scheduler_scheduling_attempt_duration_seconds`. Releases before `version-1.4.0` still use the removed binding metric and can have missing scheduler data even when the API-server metric requirement is met.
 - In `version-1.4.0`, [#1140](https://github.com/kubernetes-sigs/kubernetes-mixin/pull/1140) replaced the binding metric with `scheduler_pod_scheduling_sli_duration_seconds`, which [Kubernetes introduced in v1.29](https://github.com/kubernetes/kubernetes/pull/119049).
 - Setting `nativeHistograms: true` in `_config` generates native histogram queries and requires Prometheus v3.8.0+.
+- Setting `useInfoForNodes: true` in `_config` uses PromQL's experimental `info()` function and requires Prometheus v3.10.0+ with `--enable-feature=promql-experimental-functions` (avoid enabling it with `remote_read` until your Prometheus release includes [prometheus/prometheus#20695](https://github.com/prometheus/prometheus/pull/20695)).
 
 Pin a release tag and review its changelog when upgrading. Check that your monitoring stack collects the metrics and labels used by the dashboards and rules you deploy. Kubernetes version alone does not establish compatibility with your exporter versions or scrape configuration. Automated metric compatibility checks are tracked in [#1249](https://github.com/kubernetes-sigs/kubernetes-mixin/issues/1249).
 
@@ -337,6 +338,43 @@ Set these Prometheus scrape options to keep full rule, alert, and dashboard cove
     // Opt-in to Prometheus native histogram queries (requires Prometheus v3.8.0+).
     nativeHistograms: true,
 ```
+
+## Nodes from OpenTelemetry resources with `info()`
+
+When metrics arrive over OTLP, each series' resource can carry the node it came from as the attribute `k8s.node.name`. The mixin can then take the node from there with PromQL's [`info()`](https://prometheus.io/docs/prometheus/latest/querying/functions/#info), rather than by joining kube-state-metrics' `kube_pod_info` or the kubelet's `kubelet_node_name`:
+
+```jsonnet
+    useInfoForNodes: true,
+    // The data label with the node, if your OTLP translation names it otherwise
+    // (for example 'k8s.node.name' with UTF-8 preservation, or 'node').
+    infoNodeLabel: 'k8s_node_name',
+```
+
+That changes these rules and alerts:
+
+- the cAdvisor recording rules `node_namespace_pod_container:*`;
+- `node:node_num_cpu:sum` and `node:node_cpu_utilization:ratio_rate5m`;
+- the kubelet's `node_quantile:kubelet_pleg_relist_duration_seconds:histogram_quantile`;
+- the alerts `KubeletTooManyPods`, `KubeNodeEviction` and `KubeletPodStartUpLatencyHigh`;
+- the six kubelet certificate alerts (`KubeletClientCertificateExpiration`, `KubeletServerCertificateExpiration`, `KubeletClientCertificateRenewalErrors` and `KubeletServerCertificateRenewalErrors`), which keep firing even when a kubelet's resource has no node.
+
+They still emit the node as the label `node`, so dashboards and alerts that consume those recording rules work unchanged, and `cluster:node_cpu:ratio_rate5m` averages nodes as it does when node-exporter carries `node` per [Node label requirements](#node-label-requirements). Panels that filter or group raw node-exporter metrics by `node` (the node dashboards' memory compaction panels) still depend on that scrape-time `node` label. Except for the certificate alerts, switched rules and alerts drop a series whose resource has no node, as the joins drop one that `kube_pod_info` has no node for.
+
+They differ from the joins in two ways:
+
+- **A series takes the node of its own resource,** so it doesn't depend on kube-state-metrics. A series keeps its node whenever `kube_pod_info` lacks its pod, such as when a pod ended within a rate window or kube-state-metrics misses a shard.
+- **`node:node_num_cpu:sum` counts each node's distinct CPUs.** Over OTLP, a series that stops isn't always marked stale, so while a node's node-exporter pod is replaced, the old pod's series can stay visible for the lookback beside the new pod's.
+
+The joins between kube-state-metrics' series stay as they are. `info()` gives the resource of what sent a series, and kube-state-metrics' series describe other objects than kube-state-metrics. With `nativeHistograms: true` as well, the PLEG rule and `KubeletPodStartUpLatencyHigh` read native histograms instead of `_bucket` series (provided your OTLP pipeline preserves them as native histograms). With `additionalGrouping`, the switched rules and alerts keep its labels, as the joins do.
+
+`info()` is experimental in Prometheus, behind `--enable-feature=promql-experimental-functions`, and the switch requires Prometheus v3.10.0+. Avoid enabling `useInfoForNodes` on a Prometheus server with `remote_read` until your Prometheus release includes [prometheus/prometheus#20695](https://github.com/prometheus/prometheus/pull/20695), which fixes a server crash when evaluating `info()` rules against a secondary querier. Prometheus finds a series' resource in `target_info`, which its OTLP receiver writes with the series' `job` and `instance` and the resource's attributes as labels.
+
+Before you turn the switch on, check two things, since a series that doesn't meet them loses its node, gets the wrong one, or fails the rule:
+
+- **The resources of cAdvisor's, the kubelet's and node-exporter's series carry `k8s.node.name`.** Except for the certificate alerts, the rules and alerts drop any series whose resource has no node, so they come out empty if no resource has one. In particular, the OpenTelemetry Collector's Prometheus receiver does not map `__meta_kubernetes_endpointslice_endpoint_node_name` for non-pod endpoints (such as kubelet and cAdvisor), which the OpenTelemetry Operator's Target Allocator uses by default; without `attachMetadata.node` or another source of `k8s.node.name`, those switched rules and alerts come out empty.
+- **`job` and `instance` uniquely identify one `target_info` series at any timestamp across all series the rules see.** `info()` matches a series with `target_info` by those two labels alone, not by the `clusterLabel` or the `additionalGrouping` labels the joins also match on. Even within a single cluster, two `target_info` series sharing `(job, instance)` at the same timestamp abort the entire rule or alert evaluation—even when both carry the same `k8s.node.name` and differ only in another resource attribute. If several clusters or tenants send to one backend and share `instance` values such as node IPs, a series can take another's node or fail the query.
+
+`make test` runs `make info-test`, which renders the switch's variants into `tmp/info/` and validates them against `tests/info/` with `promtool`'s experimental functions.
 
 ## Customising the mixin
 

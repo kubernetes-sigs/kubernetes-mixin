@@ -189,9 +189,27 @@ config-test: $(JSONNET_BIN) $(JSONNET_VENDOR)
 	@cd scripts && go test ./configtest
 
 .PHONY: test
-test: $(PROMTOOL_BIN) config-test dashboards-test prometheus_alerts.yaml prometheus_rules.yaml $(ADDITIONAL_GROUPING_RULES) $(ADDITIONAL_GROUPING_ALERTS)
+test: $(PROMTOOL_BIN) config-test dashboards-test info-test prometheus_alerts.yaml prometheus_rules.yaml $(ADDITIONAL_GROUPING_RULES) $(ADDITIONAL_GROUPING_ALERTS)
 	@cd scripts && go test ./metrics
 	@$(PROMTOOL_BIN) test rules tests/*.yaml
+
+.PHONY: info-test
+info-test: $(JSONNET_BIN) $(PROMTOOL_BIN)
+	@# Render useInfoForNodes variants into gitignored tmp/info/ and validate with promtool's experimental functions.
+	@set -e; \
+		mkdir -p tmp/info; \
+		render() { \
+			name=$$1; cfg=$$2; \
+			$(JSONNET_BIN) -J vendor -S -e "std.manifestYamlDoc(((import \"mixin.libsonnet\") + { _config+:: $$cfg }).prometheusRules)" > "tmp/info/rules$$name.yaml"; \
+			$(JSONNET_BIN) -J vendor -S -e "std.manifestYamlDoc(((import \"mixin.libsonnet\") + { _config+:: $$cfg }).prometheusAlerts)" > "tmp/info/alerts$$name.yaml"; \
+			$(PROMTOOL_BIN) --enable-feature=promql-experimental-functions check rules "tmp/info/rules$$name.yaml" "tmp/info/alerts$$name.yaml"; \
+		}; \
+		render '' '{ useInfoForNodes: true }'; \
+		render '-native' '{ useInfoForNodes: true, nativeHistograms: true }'; \
+		render '-node-label' '{ useInfoForNodes: true, infoNodeLabel: "node" }'; \
+		render '-utf8-label' '{ useInfoForNodes: true, infoNodeLabel: "k8s.node.name" }'; \
+		render '-grouping' '{ useInfoForNodes: true, additionalGrouping+: { recordingRules: ["tenant"], alertingRules: ["tenant"] } }'; \
+		$(PROMTOOL_BIN) --enable-feature=promql-experimental-functions test rules tests/info/*.yaml
 
 .PHONY: dashboards-test
 dashboards-test: $(JSONNET_BIN) $(PROMTOOL_BIN)

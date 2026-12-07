@@ -206,6 +206,56 @@ local requireAlertGroupingInRecordingRules(labels, recordingLabels, context) =
         },
       },
 
+  // nodeFromInfo is expr, an instant vector, with each series' node from the resource it was sent with, as the label
+  // node, as the joins with kube_pod_info or kubelet_node_name give it, for config.useInfoForNodes. By default, a
+  // series without a node is dropped, as the joins drop it; keepUnmatched keeps it, for alerts that must still fire
+  // without a node. Lines after the first are indented by indent, for the query it's put in.
+  nodeFromInfo(config, expr, indent=0, keepUnmatched=false)::
+    assert std.isString(config.infoNodeLabel) && std.length(config.infoNodeLabel) > 0 : 'infoNodeLabel must be a non-empty string';
+    // Legacy Prometheus label names can appear unquoted in matchers; UTF-8 names such as k8s.node.name must be quoted.
+    local isLegacyLabelName(s) =
+      std.all([
+        local c = std.codepoint(s[i]);
+        (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || (i > 0 && c >= 48 && c <= 57)
+        for i in std.range(0, std.length(s) - 1)
+      ]);
+    local label = config.infoNodeLabel;
+    local matcher = if keepUnmatched then '.*' else '.+';
+    local infoComment =
+      if keepUnmatched
+      then "# Each series' node, from its resource's target_info, keeping series without one."
+      else "# Each series' node, from its resource's target_info. One without a node is dropped, as by the joins.";
+    local labelMatcher = if isLegacyLabelName(label) then label else std.escapeStringJson(label);
+    local labelStr = std.escapeStringJson(label);
+    local query =
+      // Skip the rename when target_info already names the label node; stripping it afterwards would delete node.
+      if label == 'node' then |||
+        %(infoComment)s
+        info(%(expr)s, {node=~"%(matcher)s"})
+      ||| % {
+        infoComment: infoComment,
+        expr: expr,
+        matcher: matcher,
+      } else |||
+        label_replace(
+          label_replace(
+            %(infoComment)s
+            info(%(expr)s, {%(labelMatcher)s=~"%(matcher)s"}),
+            # As the label node, as the joins give it.
+            "node", "$1", %(labelStr)s, "(.+)"
+          ),
+          # Without the resource's own label, which the joins don't give.
+          %(labelStr)s, "", "", ""
+        )
+      ||| % {
+        infoComment: infoComment,
+        expr: expr,
+        labelMatcher: labelMatcher,
+        labelStr: labelStr,
+        matcher: matcher,
+      };
+    std.join('\n' + std.repeat(' ', indent), std.split(std.rstripChars(query, '\n'), '\n')),
+
   // if showMultiCluster is true in config, return the string, otherwise return an empty string
   ifShowMultiCluster(config, string)::
     if config.showMultiCluster then string else '',

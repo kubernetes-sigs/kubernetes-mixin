@@ -50,6 +50,11 @@ local utils = import '../lib/utils.libsonnet';
       // The native histogram counterpart of groupingClusterInstanceLeOperationType, without `le`.
       groupingClusterInstanceOperationType: grouping.by([$._config.clusterLabel, 'instance', 'operation_type']),
       groupingCluster: grouping.by([$._config.clusterLabel]),
+      // The info() branches' groupings. Their series carry the node themselves, so unlike
+      // groupingClusterInstanceNode, which groups kubelet_node_name, they keep every configured label.
+      infoGroupingClusterInstanceNode: grouping.by([$._config.clusterLabel, 'instance', 'node']),
+      infoGroupingClusterInstanceLeNode: grouping.by([$._config.clusterLabel, 'instance', 'le', 'node']),
+      infoGroupingClusterEvictionSignalInstanceNode: grouping.by([$._config.clusterLabel, 'eviction_signal', 'instance', 'node']),
     },
 
     groups+: [
@@ -114,7 +119,15 @@ local utils = import '../lib/utils.libsonnet';
             alert: 'KubeletTooManyPods',
             // Some node has a capacity of 1 like AWS's Fargate and only exists while a pod is running on it.
             // We have to ignore this special node in the KubeletTooManyPods alert.
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              max by (%(infoGroupingClusterInstanceNode)s) (
+                %(series)s
+              )
+              / on (%(groupingClusterNode)s) group_left()
+              max by (%(groupingClusterNode)s) (
+                kube_node_status_capacity{%(kubeStateMetricsSelector)s, resource="pods"} != 1
+              ) > 0.95
+            ||| % (config { series: utils.nodeFromInfo($._config, 'kubelet_running_pods{%(kubeletSelector)s} > 1' % $._config, 2) }) else |||
               (
                 max by (%(groupingClusterInstance)s) (
                   kubelet_running_pods{%(kubeletSelector)s} > 1
@@ -160,7 +173,12 @@ local utils = import '../lib/utils.libsonnet';
           },
           {
             alert: 'KubeNodeEviction',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              sum by (%(infoGroupingClusterEvictionSignalInstanceNode)s) (
+                %(series)s
+              )
+              > %(KubeNodeEvictionRateThreshold)s
+            ||| % (config { series: utils.nodeFromInfo($._config, 'rate(kubelet_evictions{%(kubeletSelector)s}[15m])' % $._config, 2) }) else |||
               sum(rate(kubelet_evictions{%(kubeletSelector)s}[15m])) by(%(groupingClusterEvictionSignalInstance)s)
               * on (%(matchingClusterInstance)s) group_left(node)
               max by (%(groupingClusterInstanceNode)s) (
@@ -202,7 +220,21 @@ local utils = import '../lib/utils.libsonnet';
           },
           {
             alert: 'KubeletPodStartUpLatencyHigh',
-            expr: (if $._config.nativeHistograms then |||
+            expr: (if $._config.useInfoForNodes && $._config.nativeHistograms then |||
+                     histogram_quantile(0.99,
+                       sum by (%(infoGroupingClusterInstanceNode)s) (
+                         %(series)s
+                       )
+                     )
+                     > 60
+                   ||| else if $._config.useInfoForNodes then |||
+                     histogram_quantile(0.99,
+                       sum by (%(infoGroupingClusterInstanceLeNode)s) (
+                         %(series)s
+                       )
+                     )
+                     > 60
+                   ||| else if $._config.nativeHistograms then |||
                      histogram_quantile(0.99,
                        sum by (%(groupingClusterInstance)s) (
                          rate(kubelet_pod_worker_duration_seconds{%(kubeletSelector)s}[5m])
@@ -229,7 +261,14 @@ local utils = import '../lib/utils.libsonnet';
                        kubelet_node_name{%(kubeletSelector)s}
                      )
                      > 60
-                   |||) % config,
+                   |||) % (config {
+                             // Only the info() branches use it.
+                             series: utils.nodeFromInfo($._config, (
+                               if $._config.nativeHistograms
+                               then 'rate(kubelet_pod_worker_duration_seconds{%(kubeletSelector)s}[5m]) and topk by (%(groupingClusterInstanceOperationType)s) (1, histogram_count(rate(kubelet_pod_worker_duration_seconds{%(kubeletSelector)s}[5m])))'
+                               else 'topk by (%(groupingClusterInstanceLeOperationType)s) (1, rate(kubelet_pod_worker_duration_seconds_bucket{%(kubeletSelector)s}[5m]))'
+                             ) % config, 4),
+                           }),
             'for': '15m',
             labels: {
               severity: 'warning',
@@ -243,7 +282,9 @@ local utils = import '../lib/utils.libsonnet';
           },
           {
             alert: 'KubeletClientCertificateExpiration',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              %(series)s < %(kubeletCertExpirationWarningSeconds)s
+            ||| % ($._config { series: utils.nodeFromInfo($._config, 'kubelet_certificate_manager_client_ttl_seconds', keepUnmatched=true) }) else |||
               kubelet_certificate_manager_client_ttl_seconds < %(kubeletCertExpirationWarningSeconds)s
             ||| % $._config,
             labels: {
@@ -258,7 +299,9 @@ local utils = import '../lib/utils.libsonnet';
           },
           {
             alert: 'KubeletClientCertificateExpiration',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              %(series)s < %(kubeletCertExpirationCriticalSeconds)s
+            ||| % ($._config { series: utils.nodeFromInfo($._config, 'kubelet_certificate_manager_client_ttl_seconds', keepUnmatched=true) }) else |||
               kubelet_certificate_manager_client_ttl_seconds < %(kubeletCertExpirationCriticalSeconds)s
             ||| % $._config,
             labels: {
@@ -273,7 +316,9 @@ local utils = import '../lib/utils.libsonnet';
           },
           {
             alert: 'KubeletServerCertificateExpiration',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              %(series)s < %(kubeletCertExpirationWarningSeconds)s
+            ||| % ($._config { series: utils.nodeFromInfo($._config, 'kubelet_certificate_manager_server_ttl_seconds', keepUnmatched=true) }) else |||
               kubelet_certificate_manager_server_ttl_seconds < %(kubeletCertExpirationWarningSeconds)s
             ||| % $._config,
             labels: {
@@ -288,7 +333,9 @@ local utils = import '../lib/utils.libsonnet';
           },
           {
             alert: 'KubeletServerCertificateExpiration',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              %(series)s < %(kubeletCertExpirationCriticalSeconds)s
+            ||| % ($._config { series: utils.nodeFromInfo($._config, 'kubelet_certificate_manager_server_ttl_seconds', keepUnmatched=true) }) else |||
               kubelet_certificate_manager_server_ttl_seconds < %(kubeletCertExpirationCriticalSeconds)s
             ||| % $._config,
             labels: {
@@ -303,7 +350,9 @@ local utils = import '../lib/utils.libsonnet';
           },
           {
             alert: 'KubeletClientCertificateRenewalErrors',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              %(series)s > 0
+            ||| % { series: utils.nodeFromInfo($._config, 'increase(kubelet_certificate_manager_client_expiration_renew_errors[5m])', keepUnmatched=true) } else |||
               increase(kubelet_certificate_manager_client_expiration_renew_errors[5m]) > 0
             ||| % $._config,
             labels: {
@@ -319,7 +368,9 @@ local utils = import '../lib/utils.libsonnet';
           },
           {
             alert: 'KubeletServerCertificateRenewalErrors',
-            expr: |||
+            expr: if $._config.useInfoForNodes then |||
+              %(series)s > 0
+            ||| % { series: utils.nodeFromInfo($._config, 'increase(kubelet_server_expiration_renew_errors[5m])', keepUnmatched=true) } else |||
               increase(kubelet_server_expiration_renew_errors[5m]) > 0
             ||| % $._config,
             labels: {

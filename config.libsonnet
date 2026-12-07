@@ -47,6 +47,15 @@
     windowsExporterSelector: 'job="kubernetes-windows-exporter"',
     containerfsSelector: 'container!=""',
 
+    // Attach the node to the series of the cAdvisor, node and kubelet rules and the kubelet alerts from the resource
+    // they were sent with, by PromQL's info(), rather than by joining kube_pod_info or kubelet_node_name. That's for
+    // metrics sent over OTLP whose resources have the k8s.node.name attribute, as target_info's data label. The node
+    // is the label node, as with the joins. info() is experimental in Prometheus, behind
+    // --enable-feature=promql-experimental-functions.
+    useInfoForNodes: false,
+    // The data label that has the node, k8s.node.name as OTLP's translation names it.
+    infoNodeLabel: 'k8s_node_name',
+
     // List of labels to join for different type of metrics
     // Only works if your environment has the labels kube_%s_labels (e.g. kube_pod_labels) available.
     common_join_labels: [],

@@ -509,4 +509,96 @@ assert std.length(std.findSubstr('topk by (cluster, instance, operation_type, te
 assert std.length(std.findSubstr('on(cluster, instance, tenant) group_left(node)', nativeStartup.expr)) == 1;
 assert std.length(std.findSubstr('topk by (cluster, instance, node, tenant)', nativeStartup.expr)) == 1;
 
+// With useInfoForNodes, all 11 switched recording rules and 9 kubelet alerts use info().
+local withInfo = mixin {
+  _config+:: {
+    useInfoForNodes: true,
+  },
+};
+local infoExprs(m) = [
+  expr
+  for expr in ruleExprs(m.prometheusRules.groups) + ruleExprs(m.prometheusAlerts.groups)
+  if std.length(std.findSubstr('info(', expr)) > 0
+];
+assert std.length(infoExprs(withInfo)) == 20;
+
+// When target_info already names the node label "node", nodeFromInfo must not wrap info() in
+// label_replace(), which would strip node afterwards.
+local withInfoNodeLabel = withInfo {
+  _config+:: {
+    infoNodeLabel: 'node',
+  },
+};
+local infoNodeLabelExprs = infoExprs(withInfoNodeLabel);
+assert std.length(infoNodeLabelExprs) == 20;
+assert std.all([
+  std.findSubstr('label_replace(', expr) == [] &&
+  std.length(std.findSubstr('{node=~"', expr)) > 0
+  for expr in infoNodeLabelExprs
+]);
+
+// UTF-8 infoNodeLabel names such as k8s.node.name must be quoted in PromQL label matchers.
+local withInfoUtf8Label = withInfo {
+  _config+:: {
+    infoNodeLabel: 'k8s.node.name',
+  },
+};
+local infoUtf8LabelExprs = infoExprs(withInfoUtf8Label);
+assert std.length(infoUtf8LabelExprs) == 20;
+assert std.all([
+  std.length(std.findSubstr('{"k8s.node.name"=~"', expr)) > 0
+  for expr in infoUtf8LabelExprs
+]);
+
+// With useInfoForNodes as well, the queries that take the node from info() have their own branches, which have to
+// use native histograms too.
+local withInfoAndNativeHistograms = withNativeHistograms {
+  _config+:: {
+    useInfoForNodes: true,
+  },
+};
+local infoNativeExprs =
+  histogramQuantileExprs(ruleExprs(withInfoAndNativeHistograms.prometheusRules.groups)) +
+  histogramQuantileExprs(ruleExprs(withInfoAndNativeHistograms.prometheusAlerts.groups));
+
+// The PLEG rule's three quantiles and KubeletPodStartUpLatencyHigh.
+assert std.length([expr for expr in infoNativeExprs if std.length(std.findSubstr('info(', expr)) > 0]) == 4;
+assert std.all([isNativeHistogramQuantile(expr) for expr in infoNativeExprs]);
+
+// With additional grouping as well, the info() branches keep the configured labels in their own aggregations, as the
+// joins keep them.
+local infoGrouping = withInfo {
+  _config+:: {
+    additionalGrouping+: {
+      recordingRules: ['tenant'],
+      alertingRules: ['tenant'],
+    },
+  },
+};
+local infoGroupingRule(record) = findRule(infoGrouping.prometheusRules.groups, record);
+local infoGroupingAlert(alert) = findAlert(infoGrouping.prometheusAlerts.groups, alert);
+assert std.length(std.findSubstr('sum by (cluster, namespace, pod, container, node, tenant)', infoGroupingRule('node_namespace_pod_container:container_cpu_usage_seconds_total:sum_rate5m').expr)) == 1;
+assert std.length(std.findSubstr('count by (cluster, node, tenant)', infoGroupingRule('node:node_num_cpu:sum').expr)) == 1;
+assert std.length(std.findSubstr('count by (cluster, node, cpu, tenant)', infoGroupingRule('node:node_num_cpu:sum').expr)) == 1;
+assert std.length(std.findSubstr('avg by (cluster, node, tenant)', infoGroupingRule('node:node_cpu_utilization:ratio_rate5m').expr)) == 1;
+assert std.length(std.findSubstr('sum by (cluster, instance, le, node, tenant)', infoGroupingRule('node_quantile:kubelet_pleg_relist_duration_seconds:histogram_quantile').expr)) == 1;
+assert std.length(std.findSubstr('max by (cluster, instance, node, tenant)', infoGroupingAlert('KubeletTooManyPods').expr)) == 1;
+assert std.length(std.findSubstr('on (cluster, node, tenant) group_left()', infoGroupingAlert('KubeletTooManyPods').expr)) == 1;
+assert std.length(std.findSubstr('sum by (cluster, eviction_signal, instance, node, tenant)', infoGroupingAlert('KubeNodeEviction').expr)) == 1;
+assert std.length(std.findSubstr('sum by (cluster, instance, le, node, tenant)', infoGroupingAlert('KubeletPodStartUpLatencyHigh').expr)) == 1;
+assert std.length(std.findSubstr('topk by (cluster, instance, le, operation_type, tenant)', infoGroupingAlert('KubeletPodStartUpLatencyHigh').expr)) == 1;
+
+// The joins leave operation_type out of their matching with kubelet_node_name, which doesn't carry it, but group the
+// latencies by it when configured. The info() branch has no such join, so it groups by operation_type too.
+local infoOperationTypeGrouping = withInfo {
+  _config+:: {
+    additionalGrouping+: {
+      // Recording-backed alerts such as KubeletPlegDurationHigh require their alerting labels in recordingRules too.
+      recordingRules: ['operation_type'],
+      alertingRules: ['operation_type'],
+    },
+  },
+};
+assert std.length(std.findSubstr('sum by (cluster, instance, le, node, operation_type)', findAlert(infoOperationTypeGrouping.prometheusAlerts.groups, 'KubeletPodStartUpLatencyHigh').expr)) == 1;
+
 true

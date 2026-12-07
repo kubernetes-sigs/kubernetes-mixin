@@ -1,0 +1,65 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Rules and alerts with both useInfoForNodes and nativeHistograms enabled: verifies info() and label_replace()
+# preserve native histogram samples through the PLEG recording rule and KubeletPodStartUpLatencyHigh.
+
+rule_files:
+- ../../tmp/info/rules-native.yaml
+- ../../tmp/info/alerts-native.yaml
+
+evaluation_interval: 1m
+
+tests:
+- name: PLEG native histogram quantiles take the node from the kubelet's resource
+  interval: 1m
+  input_series:
+  - series: 'target_info{job="kubelet", instance="10.0.0.1:10250", k8s_node_name="node-1"}'
+    values: '1x5'
+  # Schema 0 bucket index 2 covers (2, 4]; with all observations in that bucket, p99 interpolates near 3.97s.
+  - series: 'kubelet_pleg_relist_duration_seconds{cluster="kubernetes", job="kubelet", instance="10.0.0.1:10250"}'
+    values: '{{schema:0 count:0 sum:0 buckets:[0 0 0]}}+{{schema:0 count:10 sum:10 buckets:[0 0 10]}}x5'
+  promql_expr_test:
+  - eval_time: 5m
+    expr: node_quantile:kubelet_pleg_relist_duration_seconds:histogram_quantile{quantile="0.99"}
+    exp_samples:
+    - value: 3.972369981748143
+      labels: 'node_quantile:kubelet_pleg_relist_duration_seconds:histogram_quantile{cluster="kubernetes", instance="10.0.0.1:10250", node="node-1", quantile="0.99"}'
+
+# Includes duplicate series to verify topk by (..., operation_type) on histogram_count() deduplicates while keeping
+# job and instance for info().
+- name: KubeletPodStartUpLatencyHigh native histogram names the node from the kubelet's resource and deduplicates series
+  interval: 1m
+  input_series:
+  - series: 'target_info{job="kubelet", instance="10.0.0.1:10250", k8s_node_name="node-1"}'
+    values: '1x16'
+  # Schema 0 offset 6 covers (32, 64]; with all observations in that bucket, p99 interpolates to ~63.56s (> 60s).
+  - series: 'kubelet_pod_worker_duration_seconds{cluster="kubernetes", job="kubelet", instance="10.0.0.1:10250", operation_type="sync"}'
+    values: '{{schema:0 offset:6 count:0 sum:0 buckets:[0]}}+{{schema:0 offset:6 count:10 sum:1000 buckets:[10]}}x16'
+  - series: 'kubelet_pod_worker_duration_seconds{cluster="kubernetes", job="kubelet", instance="10.0.0.1:10250", operation_type="sync", dupe="dupe"}'
+    values: '{{schema:0 offset:6 count:0 sum:0 buckets:[0]}}+{{schema:0 offset:6 count:10 sum:1000 buckets:[10]}}x16'
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: KubeletPodStartUpLatencyHigh
+    exp_alerts:
+    - exp_labels:
+        cluster: kubernetes
+        instance: 10.0.0.1:10250
+        node: node-1
+        severity: warning
+      exp_annotations:
+        summary: "Kubelet Pod startup latency is too high."
+        description: "Kubelet Pod startup 99th percentile latency is 63.557919707970306 seconds on node node-1."
+        runbook_url: https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubeletpodstartuplatencyhigh
