@@ -315,7 +315,7 @@ These settings extend only expressions that already surface labels through group
 
 When a grouping-aware rule is known to consume, overwrite, or otherwise be unable to preserve a configured label, rendering fails instead of silently omitting that label. Rendering also fails when a configured label would be removed by a `without` aggregation, and labels used by recording-backed alerts must be configured in both lists.
 
-Each rule module validates the labels for its own rules, so the full mixin accepts only labels that every included module can preserve, while a module that is imported on its own checks only its own rules. These checks apply regardless of `showMultiCluster` and of the API server SLO windows, so switching either setting never makes a rendering configuration fail.
+Each rule module validates the labels for its own rules, so the full mixin accepts only labels that every included module can preserve, while a module that is imported on its own checks only its own rules. These checks apply regardless of `showMultiCluster`, `nativeHistograms` and the API server SLO windows, so switching any of these settings never makes a rendering configuration fail.
 
 ### Limitations
 

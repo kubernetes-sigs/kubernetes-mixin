@@ -85,6 +85,9 @@ const alertSelectors = `kubeStateMetricsSelector: 'job="kube-state-metrics"',
 // noAPIWindows disables the API server SLOs, so KubeAPIErrorBudgetBurn is not rendered.
 const noAPIWindows = "SLOs+: { apiserver+: { windows: [] } },"
 
+// nativeHistograms renders the native histogram variants of the histogram expressions.
+const nativeHistograms = "nativeHistograms: true,"
+
 var (
 	// The full mixin only reports errors that name no module, because several modules can reject
 	// the same label and which one reports first depends on evaluation order.
@@ -229,6 +232,11 @@ func cases() []testCase {
 	add("resourceAlerts", resourceAlerts, "pod", alertingPreserved+"kubernetes-resources alerting rules: pod")
 	add("resourceAlertsMultiCluster", resourceAlerts.withConfig("showMultiCluster: true,"), "pod", alertingPreserved+"kubernetes-resources alerting rules: pod")
 	add("apiserverAlertsNoWindows", apiserverAlert.withConfig(noAPIWindows), "long", alertingPreserved+"kube-apiserver alerting rules: long")
+	// Native histogram expressions have no `le` buckets, but the same labels are rejected, so
+	// switching nativeHistograms never makes a configuration fail.
+	add("kubeletRulesNativeHistograms", kubeletRules.withConfig(nativeHistograms), "le", recordingPreserved+"kubelet recording rules: le")
+	add("kubeletAlertsNativeHistograms", kubeletAlerts.withConfig(nativeHistograms), "node", alertingPreserved+"kubelet alerting rules: node")
+	add("apiserverAlertsNativeHistograms", apiserverAlert.withConfig(nativeHistograms), "le", alertingPreserved+"kube-apiserver alerting rules: le")
 
 	// Configured values have to be valid Prometheus label names.
 	for _, label := range []string{"tenant-id", "", "9tenant"} {

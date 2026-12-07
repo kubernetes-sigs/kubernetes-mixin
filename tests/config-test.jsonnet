@@ -477,4 +477,36 @@ assert utils.enrichmentLabels({ pods_join_labels: ['label_team'] }, 'pod') == ['
 assert utils.enrichmentLabels({ pods_join_labels: ['label_team'] }, 'job') == [];
 assert utils.enrichmentLabels({}, 'pod') == [];
 
+// The native histogram variants of the grouping-aware expressions retain the additional labels in
+// the same clauses as their classic counterparts, only without the `le` buckets.
+local nativeGrouping = withNativeHistograms {
+  _config+:: {
+    additionalGrouping+: {
+      recordingRules: ['tenant'],
+      alertingRules: ['tenant'],
+    },
+  },
+};
+local nativeAPIServerQuantiles = findRules(nativeGrouping.prometheusRules.groups, 'cluster_quantile:apiserver_request_sli_duration_seconds:histogram_quantile');
+assert std.length(nativeAPIServerQuantiles) == 2;
+assert std.all([
+  std.length(std.findSubstr('sum by (cluster, resource, tenant) (rate(apiserver_request_sli_duration_seconds{', rule.expr)) == 1
+  for rule in nativeAPIServerQuantiles
+]);
+local nativePLEG = findRule(nativeGrouping.prometheusRules.groups, 'node_quantile:kubelet_pleg_relist_duration_seconds:histogram_quantile');
+assert std.length(std.findSubstr('[5m])) by (cluster, instance, tenant)', nativePLEG.expr)) == 1;
+assert std.length(std.findSubstr('on(cluster, instance, tenant) group_left (node)', nativePLEG.expr)) == 1;
+assert std.length(std.findSubstr('max by (cluster, instance, node, tenant)', nativePLEG.expr)) == 1;
+local nativeCertificates = findAlerts(nativeGrouping.prometheusAlerts.groups, 'KubeClientCertificateExpiration');
+assert std.length(nativeCertificates) == 2;
+assert std.all([
+  std.length(std.findSubstr('on(job, cluster, instance, tenant) histogram_count(', rule.expr)) == 1
+  for rule in nativeCertificates
+]);
+local nativeStartup = findAlert(nativeGrouping.prometheusAlerts.groups, 'KubeletPodStartUpLatencyHigh');
+assert std.length(std.findSubstr('sum by (cluster, instance, tenant)', nativeStartup.expr)) == 1;
+assert std.length(std.findSubstr('topk by (cluster, instance, operation_type, tenant)', nativeStartup.expr)) == 1;
+assert std.length(std.findSubstr('on(cluster, instance, tenant) group_left(node)', nativeStartup.expr)) == 1;
+assert std.length(std.findSubstr('topk by (cluster, instance, node, tenant)', nativeStartup.expr)) == 1;
+
 true
