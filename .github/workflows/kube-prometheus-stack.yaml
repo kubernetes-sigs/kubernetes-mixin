@@ -1,0 +1,32 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+name: kube-prometheus-stack
+on:
+  pull_request:
+    paths:
+      - scripts/kube-prometheus-stack/**
+      - .github/workflows/kube-prometheus-stack.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: scripts/go.mod
+          cache-dependency-path: scripts/go.sum
+      - name: Build Jsonnet tools
+        working-directory: scripts
+        run: |
+          mkdir -p ../tmp/bin
+          go build -o ../tmp/bin/ github.com/google/go-jsonnet/cmd/jsonnet github.com/jsonnet-bundler/jsonnet-bundler/cmd/jb
+      - name: Sync and render the downstream chart
+        run: |
+          PATH="$PWD/tmp/bin:$PATH" ./scripts/kube-prometheus-stack/sync.sh
+          helm template kps tmp/kube-prometheus-stack/chart -n monitoring -f scripts/kube-prometheus-stack/values.yaml > /dev/null

@@ -40,3 +40,7 @@ updates:
       golang-development:
         dependency-type: development
 
+  - package-ecosystem: helm
+    directory: /scripts/kube-prometheus-stack
+    schedule:
+      interval: weekly
