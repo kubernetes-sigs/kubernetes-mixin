@@ -17,15 +17,14 @@
 # Membership to kubernetes-sigs org is required: https://github.com/orgs/kubernetes-sigs/people
 
 approvers:
-- brancz
 - skl
 
 reviewers:
-- brancz
 - skl
 - slashpai
 - tico88612
 
 emeritus_approvers:
-- s-urbaniak  # 2026-12-04
+- brancz     # 2026-12-04
+- s-urbaniak # 2026-12-04
 
