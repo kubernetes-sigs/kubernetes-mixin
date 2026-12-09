@@ -57,6 +57,7 @@ local utils = import '../lib/utils.libsonnet';
     groupingClusterNodeOvercommit: grouping.by([$._config.clusterLabel, 'node']),
     groupingQuotaIdentity: grouping.by([$._config.clusterLabel, $._config.namespaceLabel, 'resource', 'resourcequota']),
     groupingContainerIdentity: grouping.by([$._config.clusterLabel, $._config.namespaceLabel, 'pod', 'container', 'instance']),
+    groupingContainerPressure: grouping.by([$._config.clusterLabel, $._config.namespaceLabel, 'pod', 'container']),
   },
 
   local kubeOvercommitExpression(resource) = if $._config.showMultiCluster then
@@ -345,11 +346,11 @@ local utils = import '../lib/utils.libsonnet';
             {
               alert: 'KubeContainerMemoryPressure',
               expr: |||
-                max by (%(clusterLabel)s, %(namespaceLabel)s, pod, container) (
+                max by (%(groupingContainerPressure)s) (
                   rate(container_pressure_memory_stalled_seconds_total{container!="", %(cadvisorSelector)s}[5m])
                 )
                 > ( %(containerMemoryPressurePercent)s / 100 )
-              ||| % $._config,
+              ||| % config,
               'for': '15m',
               labels: {
                 severity: 'warning',
@@ -367,11 +368,11 @@ local utils = import '../lib/utils.libsonnet';
             {
               alert: 'KubeContainerIOPressure',
               expr: |||
-                max by (%(clusterLabel)s, %(namespaceLabel)s, pod, container) (
+                max by (%(groupingContainerPressure)s) (
                   rate(container_pressure_io_stalled_seconds_total{container!="", %(cadvisorSelector)s}[5m])
                 )
                 > ( %(containerIOPressurePercent)s / 100 )
-              ||| % $._config,
+              ||| % config,
               'for': '15m',
               labels: {
                 severity: 'warning',
