@@ -54,6 +54,36 @@ To delete the cluster, run the following:
 make dev-down
 ```
 
+### Compare with kube-prometheus-stack
+
+Run both environments in separate kind clusters to compare dashboards and Prometheus queries. Each cluster has three control-plane nodes and one worker. The chart environment also needs Helm, Python 3 with venv and pip, curl, rsync, and patch. The first run downloads the pinned downstream sources and dependencies.
+
+```shell
+make kube-prometheus-stack
+make kube-prometheus-stack-port-forward
+```
+
+Keep this forward and `make dev-port-forward` running in separate terminals. Open LGTM Grafana at http://localhost:3000 and the chart's Grafana at http://127.0.0.1:3001. Prometheus is available on ports 9090 and 9091 respectively.
+
+After editing Jsonnet, run `make kube-prometheus-stack-reload`. This rebuilds the downstream kube-prometheus rules and dashboard definitions against your working tree, including uncommitted changes, and runs the Helm chart's rule and dashboard sync scripts. The direct Windows mixin inputs also come from the working tree. Startup and reload wait for healthy control-plane scrapes and check a live recording rule. The chart's staging files and private kubeconfig are under `tmp/kube-prometheus-stack/`.
+
+Dependabot checks the chart dependency in [Chart.yaml](scripts/kube-prometheus-stack/Chart.yaml) weekly. Pull requests that change the pin run the downstream sync and render the resulting chart.
+
+Run `make kube-prometheus-stack-down` to remove the chart cluster. Use `make dev-down` for LGTM.
+
+### Compare with OTLP
+
+Run the LGTM environment again in a separate kind cluster, with the OpenTelemetry Collector sending its scrapes over OTLP instead of remote writing them. The collector, its scrapes, and Prometheus's configuration are otherwise the same, so differences between the two come from the transport: Prometheus's OTLP translation of metric names, resource attributes, and histograms.
+
+```shell
+make dev-otlp
+make dev-otlp-port-forward
+```
+
+Open its Grafana at http://localhost:3002. Prometheus is available on port 9092. After editing alert or recording rules, run `make dev-otlp-reload`. Run `make dev-otlp-down` to remove the cluster.
+
+In both environments, the collector's Prometheus receiver turns `job` and `instance` into the `service.name` and `service.instance.id` resource attributes, and other target metadata, such as `k8s.node.name` and `k8s.pod.name`, into further resource attributes. With remote write, the collector's exporter turns these back into labels and `target_info` series. With OTLP, Prometheus does, following the `otlp` section of [prometheus.yaml](scripts/provisioning/prometheus/prometheus.yaml), which promotes no resource attributes to labels, as remote write doesn't. Labels added by relabeling, such as `node` for node-exporter, stay on each series in both. The one label difference is that the remote-write exporter adds `otel_scope_name` and `otel_scope_version` to each series, which Prometheus adds over OTLP only with `promote_scope_metadata`.
+
 ## Releases
 
 Releases use `version-MAJOR.MINOR.PATCH` tags. See the [releases](https://github.com/kubernetes-sigs/kubernetes-mixin/releases) for changelogs and generated dashboards, alerts, and recording rules. Changelogs start with `version-0.13.0`. The `version-0.12.0` and `version-0.13.0` tags mark snapshots of the legacy `release-0.12` and `release-0.13` branches. The `master` branch contains development changes between releases.
