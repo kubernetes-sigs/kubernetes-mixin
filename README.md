@@ -71,6 +71,21 @@ Dependabot checks the chart dependency in [Chart.yaml](scripts/kube-prometheus-s
 
 Run `make kube-prometheus-stack-down` to remove the chart cluster. Use `make dev-down` for LGTM.
 
+### Compare with OTLP
+
+Run the LGTM environment again in a separate kind cluster, with the OpenTelemetry Collector sending its scrapes over OTLP instead of remote writing them. The collector, its scrapes, and Prometheus's configuration are otherwise the same, so differences between the two come from the transport: Prometheus's OTLP translation of metric names, resource attributes, and histograms.
+
+```shell
+make dev-otlp
+make dev-otlp-port-forward
+```
+
+Open its Grafana at http://localhost:3002. Prometheus is available on port 9092. After editing alert or recording rules, run `make dev-otlp-reload`. Run `make dev-otlp-down` to remove the cluster.
+
+The LGTM image bundles its own OpenTelemetry Collector, which sends its own metrics to Prometheus over OTLP, so the `otlp` configuration also applies to the existing `make dev` environment.
+
+In both environments, the collector's Prometheus receiver turns `job` and `instance` into the `service.name` and `service.instance.id` resource attributes, and other target metadata, such as `k8s.node.name` and `k8s.pod.name`, into further resource attributes. With remote write, the collector's exporter turns these back into labels and `target_info` series. With OTLP, Prometheus does, following the `otlp` section of [prometheus.yaml](scripts/provisioning/prometheus/prometheus.yaml), which promotes no resource attributes to labels on ordinary series, as remote write doesn't, and keeps `service.name`, `service.namespace` and `service.instance.id` on `target_info`, as remote write does. Labels added by relabeling, such as `node` for node-exporter, stay on each series in both. The one remaining difference on scraped series is that the remote-write exporter adds `otel_scope_name` and `otel_scope_version` to each series, which Prometheus adds over OTLP only with `promote_scope_metadata`; `target_info` labels match.
+
 ## Releases
 
 Releases use `version-MAJOR.MINOR.PATCH` tags. See the [releases](https://github.com/kubernetes-sigs/kubernetes-mixin/releases) for changelogs and generated dashboards, alerts, and recording rules. Changelogs start with `version-0.13.0`. The `version-0.12.0` and `version-0.13.0` tags mark snapshots of the legacy `release-0.12` and `release-0.13` branches. The `master` branch contains development changes between releases.
