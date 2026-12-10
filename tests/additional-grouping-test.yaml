@@ -106,6 +106,100 @@ tests:
         runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotready"
         summary: "Pod has been in a non-ready state for more than 15 minutes."
 
+- name: additional grouping isolates KubePodNotScheduled exclusions
+  interval: 1m
+  input_series:
+  - series: 'kube_pod_status_unschedulable{cluster="cluster",namespace="monitoring",pod="shared-pod",uid="uid-shared-pod",tenant="first",job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_unschedulable{cluster="cluster",namespace="monitoring",pod="shared-pod",uid="uid-shared-pod",tenant="second",job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_unschedulable{cluster="cluster",namespace="monitoring",pod="shared-pod",uid="uid-shared-pod",tenant="third",job="kube-state-metrics"}'
+    values: '1x20'
+  # The scheduling gate and the node of other tenants must not hide the pod of the first tenant.
+  - series: 'kube_pod_status_reason{cluster="cluster",namespace="monitoring",pod="shared-pod",uid="uid-shared-pod",tenant="second",reason="SchedulingGated",job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_info{cluster="cluster",namespace="monitoring",pod="shared-pod",uid="uid-shared-pod",tenant="third",node="node-third",job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_labels{cluster="cluster",namespace="monitoring",pod="shared-pod",uid="uid-shared-pod",tenant="first",label_team="one"}'
+    values: '1x20'
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: KubePodNotScheduled
+    exp_alerts:
+    - exp_labels:
+        cluster: "cluster"
+        job: "kube-state-metrics"
+        label_team: "one"
+        namespace: "monitoring"
+        pod: "shared-pod"
+        severity: "warning"
+        tenant: "first"
+        uid: "uid-shared-pod"
+      exp_annotations:
+        description: "Pod monitoring/shared-pod has not been scheduled to a node for longer than 15m on cluster cluster. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
+        summary: "Pod has not been scheduled to a node."
+
+- name: KubePodNotScheduled enriches a recreated pod with its own labels while the old pod is still reported
+  interval: 1m
+  input_series:
+  - series: 'kube_pod_status_unschedulable{cluster="cluster",namespace="monitoring",pod="recreated-pod",uid="uid-new",tenant="first",job="kube-state-metrics"}'
+    values: '1x20'
+  # Series of the deleted old pod with the same name, with a node, can still be seen next to the new
+  # pod for a short time, so kube_pod_labels has a series for each UID.
+  - series: 'kube_pod_info{cluster="cluster",namespace="monitoring",pod="recreated-pod",uid="uid-old",tenant="first",node="node-1",job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_labels{cluster="cluster",namespace="monitoring",pod="recreated-pod",uid="uid-old",tenant="first",label_team="old",job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_labels{cluster="cluster",namespace="monitoring",pod="recreated-pod",uid="uid-new",tenant="first",label_team="new",job="kube-state-metrics"}'
+    values: '1x20'
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: KubePodNotScheduled
+    exp_alerts:
+    - exp_labels:
+        cluster: "cluster"
+        job: "kube-state-metrics"
+        label_team: "new"
+        namespace: "monitoring"
+        pod: "recreated-pod"
+        severity: "warning"
+        tenant: "first"
+        uid: "uid-new"
+      exp_annotations:
+        description: "Pod monitoring/recreated-pod has not been scheduled to a node for longer than 15m on cluster cluster. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
+        summary: "Pod has not been scheduled to a node."
+
+- name: KubePodNotScheduled fires once with label enrichment when kube-state-metrics is replicated
+  interval: 1m
+  input_series:
+  - series: 'kube_pod_status_unschedulable{cluster="cluster",namespace="monitoring",pod="pending-pod",uid="uid-pending-pod",tenant="first",job="kube-state-metrics",instance="ksm-0"}'
+    values: '1x20'
+  - series: 'kube_pod_status_unschedulable{cluster="cluster",namespace="monitoring",pod="pending-pod",uid="uid-pending-pod",tenant="first",job="kube-state-metrics",instance="ksm-1"}'
+    values: '1x20'
+  - series: 'kube_pod_labels{cluster="cluster",namespace="monitoring",pod="pending-pod",uid="uid-pending-pod",tenant="first",label_team="one",job="kube-state-metrics",instance="ksm-0"}'
+    values: '1x20'
+  - series: 'kube_pod_labels{cluster="cluster",namespace="monitoring",pod="pending-pod",uid="uid-pending-pod",tenant="first",label_team="one",job="kube-state-metrics",instance="ksm-1"}'
+    values: '1x20'
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: KubePodNotScheduled
+    exp_alerts:
+    - exp_labels:
+        cluster: "cluster"
+        job: "kube-state-metrics"
+        label_team: "one"
+        namespace: "monitoring"
+        pod: "pending-pod"
+        severity: "warning"
+        tenant: "first"
+        uid: "uid-pending-pod"
+      exp_annotations:
+        description: "Pod monitoring/pending-pod has not been scheduled to a node for longer than 15m on cluster cluster. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
+        summary: "Pod has not been scheduled to a node."
+
 - name: additional grouping survives the API burn-rate recording pipeline
   interval: 1m
   input_series:

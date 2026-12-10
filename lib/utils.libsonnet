@@ -185,10 +185,22 @@ local requireAlertGroupingInRecordingRules(labels, recordingLabels, context) =
       additionalLabels,
       labels.join_labels + ['alertname'] + (if std.objectHas(rule, 'labels') then std.objectFields(rule.labels) else [])
     );
+    // Rules opt in to matching on more labels, such as 'uid', with the hidden
+    // `enrichmentMatchingLabels` field. The labels metric is then aggregated by the matching and
+    // joined labels, which keeps the match one-to-one with replicated kube-state-metrics.
+    local ruleMatchingLabels = std.get(rule, 'enrichmentMatchingLabels', []);
+    local onLabels = labels.on_labels + ruleMatchingLabels;
     local matchingLabels =
       if std.length(additionalMatchingLabels) == 0
-      then std.join(',', labels.on_labels)
-      else groupingLabels(labels.on_labels, additionalMatchingLabels);
+      then std.join(',', onLabels)
+      else groupingLabels(onLabels, additionalMatchingLabels);
+    local labelsMetric =
+      if std.length(ruleMatchingLabels) == 0
+      then labels.metric
+      else 'max by (%s) (%s)' % [
+        groupingLabels(onLabels + additionalMatchingLabels, labels.join_labels),
+        labels.metric,
+      ];
 
     // Failed to identify kind - return raw rule
     if kind == 'none' then rule
@@ -202,7 +214,7 @@ local requireAlertGroupingInRecordingRules(labels, recordingLabels, context) =
           expr: expr,
           on: matchingLabels,
           join: std.join(',', labels.join_labels),
-          metric: labels.metric,
+          metric: labelsMetric,
         },
       },
 
