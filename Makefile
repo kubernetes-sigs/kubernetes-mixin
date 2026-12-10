@@ -34,6 +34,8 @@ NPROC ?= $(shell nproc 2>/dev/null || sysctl -n hw.logicalcpu 2>/dev/null || ech
 JSONNETFMT_ARGS=-n 2 --max-blank-lines 2 --string-style s --comment-style s
 SRC_DIR ?=dashboards
 OUT_DIR ?=dashboards_out
+# The LGTM environment's kind cluster, for dev-reload and dev-down.
+DEV_CLUSTER ?= kubernetes-mixin
 
 .PHONY: all
 all: fmt generate lint test
@@ -65,18 +67,35 @@ dev-port-forward:
 dev-reload: clean-dashboards clean-alerts clean-rules generate lint
 	@cp -v prometheus_alerts.yaml scripts/provisioning/prometheus/ && \
 	cp -v prometheus_rules.yaml scripts/provisioning/prometheus/ && \
-	kubectl --context kind-kubernetes-mixin apply -f scripts/lgtm.yaml && \
-	kubectl --context kind-kubernetes-mixin rollout restart deployment/lgtm && \
+	kubectl --context kind-$(DEV_CLUSTER) apply -f scripts/lgtm.yaml && \
+	kubectl --context kind-$(DEV_CLUSTER) rollout restart deployment/lgtm && \
 	echo '╔═══════════════════════════════════════════════════════════════╗' && \
 	echo '║                                                               ║' && \
 	echo '║           🔄 Reloading Alert and Recording Rules...           ║' && \
 	echo '║                                                               ║' && \
 	echo '╚═══════════════════════════════════════════════════════════════╝' && \
-	kubectl --context kind-kubernetes-mixin rollout status deployment/lgtm
+	kubectl --context kind-$(DEV_CLUSTER) rollout status deployment/lgtm
 
 .PHONY: dev-down
 dev-down:
-	kind delete cluster --name kubernetes-mixin
+	kind delete cluster --name $(DEV_CLUSTER)
+
+# The LGTM environment again, in its own cluster, with the collector sending
+# OTLP instead of remote writing (scripts/otel-collector-otlp.values.yaml).
+.PHONY: dev-otlp dev-otlp-port-forward dev-otlp-reload dev-otlp-down
+dev-otlp: generate lint
+	@cd scripts && ./lgtm.sh kubernetes-mixin-otlp otel-collector-otlp.values.yaml && \
+	echo 'Run `make dev-otlp-port-forward` and open http://localhost:3002'
+
+dev-otlp-port-forward:
+	kubectl --context kind-kubernetes-mixin-otlp wait --for=condition=Ready pods -l app=lgtm --timeout=300s
+	kubectl --context kind-kubernetes-mixin-otlp port-forward service/lgtm 3002:3000 9092:9090
+
+dev-otlp-reload:
+	$(MAKE) dev-reload DEV_CLUSTER=kubernetes-mixin-otlp
+
+dev-otlp-down:
+	$(MAKE) dev-down DEV_CLUSTER=kubernetes-mixin-otlp
 
 .PHONY: kube-prometheus-stack kube-prometheus-stack-reload kube-prometheus-stack-port-forward kube-prometheus-stack-down
 kube-prometheus-stack: $(JB_BIN) $(JSONNET_BIN)
