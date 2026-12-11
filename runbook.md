@@ -335,6 +335,177 @@ This page collects this repositories alerts and begins the process of describing
 + *Severity*: warning
 + *Runbook*: [Link](https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeapierrorbudgetburn/)
 
+## OpenTelemetry alerts
+
+These alerts are generated only when `_config.otel.enabled` is `true`. They are built on OpenTelemetry receiver metrics rather than kube-state-metrics, so they use the `K8s` prefix and are not interchangeable with the `Kube` alerts above.
+
+Node condition alerts read `k8s.node.condition_<name>` from the
+[k8sclusterreceiver](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.153.0/receiver/k8sclusterreceiver),
+which emits one metric per entry in `node_conditions_to_report` (default
+`[Ready]`). A condition absent from that list produces no metric at all, not a
+zero, so if one of these alerts never fires, check the collector config first.
+Values are `1` for True, `0` for False and `-1` for Unknown.
+
+### Group Name: "k8s.node_component.kubelet"
+
+##### Alert Name: "K8sNodeNotReady"
++ *Message*: `{{ $labels.k8s_node_name }} has been unready for more than 15 minutes.`
++ *Severity*: warning
++ *Runbook*: [Link](https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodenotready)
+
+**Meaning.** The node has not reported `Ready` for more than 15 minutes, so it
+cannot host new pods. This alert covers both `False` (the kubelet reports it is
+unhealthy) and `Unknown` (the kubelet has stopped reporting at all, which
+usually means the node is unreachable rather than unhealthy). Check the metric
+value to tell them apart: `0` is False, `-1` is Unknown.
+
+**Impact.** Workloads already on the node may be evicted and rescheduled
+elsewhere. Cluster capacity is reduced until the node recovers.
+
+**Diagnosis.**
+
+```shell
+kubectl get node $NODE -o yaml
+```
+
+The `status.conditions` entry for `Ready` carries the reason and message — API
+timeouts, kubelet connectivity problems, or a kubelet that has stopped posting
+status. `kubectl describe node $NODE` also shows recent events.
+
+**Mitigation.** Resolve the underlying cause (restart the kubelet, repair
+networking, or replace the instance). If the node will not return, delete it so
+the control plane stops scheduling against it.
+
+See also [Node Conditions](https://kubernetes.io/docs/concepts/architecture/nodes/#condition)
+and [Node Problem Detector](https://github.com/kubernetes/node-problem-detector).
+
+##### Alert Name: "K8sNodeMemoryPressure"
++ *Message*: `{{ $labels.k8s_node_name }} has an active MemoryPressure Condition. Available memory has fallen below the eviction threshold and the kubelet may start evicting pods.`
++ *Severity*: info
++ *Runbook*: [Link](https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodememorypressure)
+
+**Meaning.** Available memory on the node has fallen below the kubelet's
+eviction threshold (`memory.available`, default `100Mi`).
+
+**Impact.** The kubelet evicts pods to reclaim memory. Pods managed by a
+Deployment or StatefulSet are recreated elsewhere; bare pods are not.
+
+**Diagnosis.**
+
+```shell
+kubectl describe node $NODE
+kubectl top pods --all-namespaces --sort-by=memory
+```
+
+Look for pods without memory limits, or requests set well below actual usage.
+
+**Mitigation.** Evict or resize the largest consumers, set memory limits on
+workloads that lack them, or add capacity to the node pool.
+
+##### Alert Name: "K8sNodeDiskPressure"
++ *Message*: `{{ $labels.k8s_node_name }} has an active DiskPressure Condition. Available disk space or inodes have fallen below the eviction threshold; the kubelet will garbage collect images and may start evicting pods.`
++ *Severity*: info
++ *Runbook*: [Link](https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodediskpressure)
+
+**Meaning.** Free disk space or inodes have fallen below the kubelet's eviction
+thresholds (`nodefs.available` 10%, `nodefs.inodesFree` 5%, `imagefs.available`
+15% by default).
+
+**Impact.** The kubelet reclaims node-level resources first — unused container
+images and dead containers — and only evicts pods if that is not enough.
+
+**Diagnosis.**
+
+```shell
+kubectl describe node $NODE
+```
+
+On the node itself, identify what is consuming the filesystem: container logs,
+images, or emptyDir volumes.
+
+**Mitigation.** Image and container garbage collection usually clears this
+without intervention. If it recurs, cap container log size, move emptyDir
+workloads to persistent volumes, or grow the disk.
+
+##### Alert Name: "K8sNodePIDPressure"
++ *Message*: `{{ $labels.k8s_node_name }} has an active PIDPressure Condition. The number of processes on the node is approaching the limit and the kubelet may start evicting pods.`
++ *Severity*: info
++ *Runbook*: [Link](https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodepidpressure)
+
+**Meaning.** Available process IDs on the node have fallen below the kubelet's
+eviction threshold. Unlike memory and disk, there is nothing for the kubelet to
+reclaim at node level, so it evicts pods directly.
+
+**Impact.** Pods are evicted. New processes on the node may fail to start.
+
+**Diagnosis.**
+
+```shell
+kubectl describe node $NODE
+```
+
+On the node, find the workload creating processes faster than it reaps them —
+typically a container missing an init process, leaving zombies behind.
+
+**Mitigation.** Restart or fix the offending workload. Set `pod-max-pids` on
+the kubelet, or a PID resource limit on the workload, to stop one pod
+exhausting the node.
+
+##### Alert Name: "K8sNodeEviction"
++ *Message*: `Node {{ $labels.k8s_node_name }} has evicted {{ $value }} pod(s) in the last 15 minutes.`
++ *Severity*: info
++ *Runbook*: [Link](https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodeeviction)
+
+**Meaning.** Pods on the node newly report the status reason `Evicted`
+(`k8s.pod.status_reason` of `1`, from the k8sclusterreceiver). The kubelet
+evicts pods when a resource such as memory, disk or PIDs reaches an eviction
+threshold. A pod can also be evicted when the scheduler preempts it to place a
+pod with a higher priority class, for example a DaemonSet pod or one with a
+node selector. The metric is disabled by default; if the alert never fires, enable
+it.
+
+**Impact.** The pod is terminated and its phase is set to `Failed`. A
+Deployment or StatefulSet creates a replacement. The evicted Pod object stays
+until it is deleted.
+
+**Diagnosis.**
+
+```shell
+kubectl get pods -A --field-selector=spec.nodeName=$NODE,status.phase=Failed
+kubectl describe pod $POD -n $NAMESPACE
+kubectl describe node $NODE
+```
+
+The node's conditions show which pressure was active. See the pressure alerts
+above.
+
+**Mitigation.** Fix the pressure on the node. Set memory limits and requests on
+workloads that lack them, or add capacity. Delete evicted pods once
+investigated.
+
+##### Alert Name: "K8sNodeTooManyPods"
++ *Message*: `Node {{ $labels.k8s_node_name }} is running {{ $value | humanizePercentage }} of its pod limit.`
++ *Severity*: info
++ *Runbook*: [Link](https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodetoomanypods)
+
+**Meaning.** Active pods (Pending or Running) on the node are above 95% of its
+pod limit, the kubelet's `maxPods`. The limit is `k8s.node.allocatable_pods`,
+which the k8sclusterreceiver emits only if `pods` is in
+`allocatable_types_to_report`.
+
+**Impact.** The node cannot take many more pods. New pods go to other nodes, or
+stay unscheduled if none have room.
+
+**Diagnosis.**
+
+```shell
+kubectl get node $NODE -o jsonpath='{.status.allocatable.pods}'
+kubectl get pods -A --field-selector=spec.nodeName=$NODE,status.phase!=Succeeded,status.phase!=Failed --no-headers | wc -l
+```
+
+**Mitigation.** Add nodes or spread workloads. Raise `maxPods` on the kubelet
+only if the node and its network can carry more pods.
+
 ## Other Kubernetes Runbooks and troubleshooting
 + [Troubleshoot Clusters](https://kubernetes.io/docs/tasks/debug-application-cluster/debug-cluster/)
 + [Cloud.gov Kubernetes Runbook](https://landing.app.cloud.gov/docs/ops/runbook/troubleshooting-kubernetes/)
