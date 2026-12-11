@@ -22,4 +22,8 @@
 (import 'kube_scheduler.libsonnet') +
 (import 'kube_controller_manager.libsonnet') +
 (import 'kube_proxy.libsonnet') +
+
+// OTel alerts, only generated when _config.otel.enabled is true
+(import 'otel/kubelet.libsonnet') +
+
 (import '../lib/add-runbook-links.libsonnet')

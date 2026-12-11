@@ -338,6 +338,27 @@ Set these Prometheus scrape options to keep full rule, alert, and dashboard cove
     nativeHistograms: true,
 ```
 
+## OpenTelemetry
+
+Set `otel.enabled: true` in `_config` to generate alerts from OpenTelemetry Collector metrics instead of Prometheus exporter metrics. The OTel alerts are named with a `K8s` prefix (for example `K8sNodeNotReady`) and are listed in the [runbook](runbook.md#opentelemetry-alerts). Recording rules are unaffected and stay Prometheus-only.
+
+```jsonnet
+    otel: { enabled: true },
+```
+
+Currently this adds the node condition, eviction and pod limit alerts. They require the `k8s_cluster` receiver, with the cluster name set as the `k8s_cluster_name` label:
+
+```yaml
+k8s_cluster:
+  node_conditions_to_report: [Ready, MemoryPressure, DiskPressure, PIDPressure]
+  allocatable_types_to_report: [pods]
+  metrics:
+    k8s.pod.status_reason:
+      enabled: true
+```
+
+Without these settings the affected alerts have no data and never fire: the default is `[Ready]` for node conditions and `[]` for allocatable types, and `k8s.pod.status_reason` is disabled by default.
+
 ## Customising the mixin
 
 Kubernetes-mixin allows you to override the selectors used for various jobs, to match those used in your Prometheus set. You can also customize the dashboard names and add grafana tags.

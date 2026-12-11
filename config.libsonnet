@@ -167,6 +167,10 @@
     // instead of classic _bucket-based ones.
     nativeHistograms: false,
 
+    otel: {
+      enabled: false,
+    },
+
     // Additional grouping instructions for `by` and `on` expressions.
     additionalGrouping: {
       // Additional groups for existing `by` and `on` expressions in recordingRules.
