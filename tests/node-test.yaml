@@ -1,0 +1,50 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+rule_files:
+- ../prometheus_rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+- name: node CPU counts use matching exporter pods and ignore sample values
+  interval: 1m
+  input_series:
+  - series: 'node_cpu_seconds_total{cluster="first",namespace="monitoring",pod="exporter",job="node-exporter",mode="idle",cpu="0",node="old"}'
+    values: 'NaN NaN'
+  - series: 'node_cpu_seconds_total{cluster="first",namespace="monitoring",pod="exporter",job="node-exporter",mode="idle",cpu="1"}'
+    values: '+Inf +Inf'
+  - series: 'node_cpu_seconds_total{cluster="first",namespace="monitoring",pod="exporter",job="node-exporter",mode="user",cpu="0"}'
+    values: '5 5'
+  - series: 'node_cpu_seconds_total{cluster="first",namespace="monitoring",pod="exporter-2",job="node-exporter",mode="idle",cpu="0"}'
+    values: '0 0'
+  - series: 'node_cpu_seconds_total{cluster="first",namespace="other",pod="exporter",job="node-exporter",mode="idle",cpu="0"}'
+    values: '1 1'
+  - series: 'node_cpu_seconds_total{cluster="second",namespace="monitoring",pod="exporter",job="node-exporter",mode="idle",cpu="0"}'
+    values: '-Inf -Inf'
+  - series: 'kube_pod_info{cluster="first",namespace="monitoring",pod="exporter",job="kube-state-metrics",node="node-a"}'
+    values: '1 1'
+  - series: 'kube_pod_info{cluster="first",namespace="monitoring",pod="exporter-2",job="kube-state-metrics",node="node-a"}'
+    values: 'NaN NaN'
+  - series: 'kube_pod_info{cluster="second",namespace="monitoring",pod="exporter",job="kube-state-metrics",node="node-b"}'
+    values: '2 2'
+  promql_expr_test:
+  - expr: node:node_num_cpu:sum
+    eval_time: 1m
+    exp_samples:
+    - labels: 'node:node_num_cpu:sum{cluster="first",node="node-a"}'
+      value: 3
+    - labels: 'node:node_num_cpu:sum{cluster="second",node="node-b"}'
+      value: 1

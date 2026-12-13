@@ -275,6 +275,8 @@ assert std.length(std.findSubstr('sum by (cluster, node, owner_name, owner_kind,
 local conflictingKubelet = findRule(conflictingGrouping.prometheusRules.groups, 'node_quantile:kubelet_pleg_relist_duration_seconds:histogram_quantile');
 assert std.length(std.findSubstr('on(cluster, instance, owner_name, owner_kind, container, pod, namespace) group_left (node)', conflictingKubelet.expr)) == 1;
 local conflictingNodeCPU = findRule(conflictingGrouping.prometheusRules.groups, 'node:node_num_cpu:sum');
+assert std.length(std.findSubstr('sum by (cluster, node, owner_name, owner_kind, container, pod, namespace)', conflictingNodeCPU.expr)) == 1;
+assert std.length(std.findSubstr('count by (cluster, namespace, pod, owner_name, owner_kind, container)', conflictingNodeCPU.expr)) == 1;
 assert std.length(std.findSubstr('on (cluster, namespace, pod, owner_name, owner_kind) group_left(node)', conflictingNodeCPU.expr)) == 1;
 assert std.length(std.findSubstr('topk by(cluster, namespace, pod, owner_name, owner_kind)', conflictingNodeCPU.expr)) == 1;
 local conflictingPodPhase = findRule(conflictingGrouping.prometheusRules.groups, 'cluster:namespace:pod_memory:active:kube_pod_container_resource_requests');

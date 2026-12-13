@@ -35,6 +35,7 @@ local utils = import '../lib/utils.libsonnet';
       groupingClusterNode: grouping.by([$._config.clusterLabel, 'node']),
       groupingClusterNamespacePod: grouping.by([$._config.clusterLabel, 'namespace', $._config.podLabel]),
       groupingClusterNodeNamespacePod: grouping.by([$._config.clusterLabel, 'node', 'namespace', $._config.podLabel]),
+      groupingNodeCPUCount: grouping.by([$._config.clusterLabel, 'namespace', $._config.podLabel], ['node']),
       matchingClusterNamespacePod: grouping.by([$._config.clusterLabel, 'namespace', $._config.podLabel], ['container', 'node']),
     },
 
@@ -59,13 +60,16 @@ local utils = import '../lib/utils.libsonnet';
             ||| % config,
           },
           {
-            // This rule gives the number of CPUs per node.
+            // Count the CPUs per exporter pod before joining to avoid joining each CPU series.
+            // The pod info sample supplies the node label only; normalize its value to 1.
             record: 'node:node_num_cpu:sum',
             expr: |||
-              count by (%(groupingClusterNode)s) (
-                node_cpu_seconds_total{mode="idle",%(nodeExporterSelector)s}
+              sum by (%(groupingClusterNode)s) (
+                count by (%(groupingNodeCPUCount)s) (
+                  node_cpu_seconds_total{mode="idle",%(nodeExporterSelector)s}
+                )
                 * on (%(matchingClusterNamespacePod)s) group_left(node)
-                topk by(%(matchingClusterNamespacePod)s) (1, node_namespace_pod:kube_pod_info:)
+                (topk by(%(matchingClusterNamespacePod)s) (1, node_namespace_pod:kube_pod_info:) ^ 0)
               )
             ||| % config,
           },
