@@ -167,6 +167,10 @@
     // instead of classic _bucket-based ones.
     nativeHistograms: false,
 
+    prometheus: {
+      enabled: true,
+    },
+
     otel: {
       enabled: false,
     },

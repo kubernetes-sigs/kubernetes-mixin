@@ -340,11 +340,20 @@ Set these Prometheus scrape options to keep full rule, alert, and dashboard cove
 
 ## OpenTelemetry
 
-Set `otel.enabled: true` in `_config` to replace the Prometheus alerts with OpenTelemetry alerts. It is all or nothing: no `Kube...` alerts are generated while it is on, including those with no OTel equivalent yet. OTel alerts start with `K8s` and are in the [runbook](runbook.md#opentelemetry-alert-runbooks). Recording rules are unchanged.
+Two settings choose which alerts are generated. Each source has its own independent set of alerts, so a cluster only fires the alerts whose metrics it has.
 
 ```jsonnet
-    otel: { enabled: true },
+    prometheus: { enabled: true },
+    otel: { enabled: false },
 ```
+
+| Fleet | `prometheus.enabled` | `otel.enabled` |
+|-------|----------------------|----------------|
+| Prometheus only (default) | `true` | `false` |
+| OTel only | `false` | `true` |
+| Mixed | `true` | `true` |
+
+At least one must be `true`. The OTel alerts are in the [runbook](runbook.md#opentelemetry-alert-runbooks). Both settings only affect alerts for now; recording rules are unchanged.
 
 Currently the OTel alerts are the node condition, eviction and pod limit alerts. They require the `k8s_cluster` receiver, with the cluster name set as the `k8s_cluster_name` label:
 
@@ -358,6 +367,17 @@ k8s_cluster:
 ```
 
 Without these settings the affected alerts have no data and never fire: the default is `[Ready]` for node conditions and `[]` for allocatable types, and `k8s.pod.status_reason` is disabled by default.
+
+### Roadmap
+
+Decisions for merging [grafana/kubernetes-mixin-otel](https://github.com/grafana/kubernetes-mixin-otel) into this mixin, built on the `mixin-v2-otel` branch in small PRs, alerts first:
+
+- Where data has to be translated, Prometheus is translated to OTel names and labels, never the other way around.
+- Alerting and recording rules have one independent set per source. They are never translated between sources, and a mixed fleet gets both sets.
+- Dashboards are one set. Their queries translate Prometheus metrics and labels to the OTel ones at query time, so a mixed fleet works in the same dashboards. Panels with no OTel data are hidden when only OTel is enabled.
+- Recording rules are not changed yet, and OTel has none.
+- OTel code lives in `otel/` subfolders.
+- Order: kubelet alerts, resource alerts, recording rules (to be scoped), then the dashboards one group at a time (pod, namespace and cluster, network, persistent volumes), then docs and CI.
 
 ## Customising the mixin
 

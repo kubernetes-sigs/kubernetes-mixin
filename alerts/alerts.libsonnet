@@ -23,10 +23,17 @@
 (import 'kube_controller_manager.libsonnet') +
 (import 'kube_proxy.libsonnet') +
 
-// OTel alerts replace all of the above when _config.otel.enabled is true
+// OTel alerts are added when _config.otel.enabled is true
 (import 'otel/kubelet.libsonnet') +
 {
-  prometheusAlerts:: if $._config.otel.enabled then $.otel.prometheusAlerts else super.prometheusAlerts,
+  assert $._config.prometheus.enabled || $._config.otel.enabled : 'at least one of _config.prometheus.enabled and _config.otel.enabled must be true',
+  prometheusAlerts::
+    local prometheusGroups = super.prometheusAlerts.groups;
+    {
+      groups:
+        (if $._config.prometheus.enabled then prometheusGroups else []) +
+        (if $._config.otel.enabled then $.otel.prometheusAlerts.groups else []),
+    },
 } +
 
 (import '../lib/add-runbook-links.libsonnet')
