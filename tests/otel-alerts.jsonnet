@@ -15,4 +15,10 @@
 
 local mixin = import '../mixin.libsonnet';
 
-std.manifestYamlDoc((mixin { _config+:: { otel+: { enabled: true } } }).prometheusAlerts)
+local configured = mixin { _config+:: { otel+: { enabled: true } } };
+
+local alertNames(alerts) = std.set([rule.alert for group in alerts.groups for rule in group.rules]);
+
+assert alertNames(configured.prometheusAlerts) == alertNames(configured.otel.prometheusAlerts) : 'with otel.enabled, prometheusAlerts must contain exactly the otel alerts, got %s expected %s' % [alertNames(configured.prometheusAlerts), alertNames(configured.otel.prometheusAlerts)];
+
+std.manifestYamlDoc(configured.prometheusAlerts)
