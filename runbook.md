@@ -15,6 +15,8 @@ limitations under the License. -->
 
 # Kubernetes Alert Runbooks
 
+Runbooks for the `K8s...` alerts, generated when `_config.otel.enabled` is `true`, are in [OpenTelemetry Alert Runbooks](#opentelemetry-alert-runbooks) below.
+
 As Rob Ewaschuk [puts it](https://docs.google.com/document/d/199PqyG3UsyXlwieHaqbGiWVa8eMWi8zzAn0YfcApr8Q/edit#):
 
 > Playbooks (or runbooks) are an important part of an alerting system; it's best to have an entry for each alert or family of alerts that catch a symptom, which can further explain what the alert means and how it might be addressed.
@@ -335,7 +337,12 @@ This page collects this repositories alerts and begins the process of describing
 + *Severity*: warning
 + *Runbook*: [Link](https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubeapierrorbudgetburn/)
 
-## OpenTelemetry alerts
+## Other Kubernetes Runbooks and troubleshooting
++ [Troubleshoot Clusters](https://kubernetes.io/docs/tasks/debug-application-cluster/debug-cluster/)
++ [Cloud.gov Kubernetes Runbook](https://landing.app.cloud.gov/docs/ops/runbook/troubleshooting-kubernetes/)
++ [Recover a Broken Cluster](https://codefresh.io/Kubernetes-Tutorial/recover-broken-kubernetes-cluster/)
+
+# OpenTelemetry Alert Runbooks
 
 These alerts are generated only when `_config.otel.enabled` is `true`. They are built on OpenTelemetry receiver metrics rather than kube-state-metrics, so they use the `K8s` prefix and are not interchangeable with the `Kube` alerts above.
 
@@ -505,8 +512,3 @@ kubectl get pods -A --field-selector=spec.nodeName=$NODE,status.phase!=Succeeded
 
 **Mitigation.** Add nodes or spread workloads. Raise `maxPods` on the kubelet
 only if the node and its network can carry more pods.
-
-## Other Kubernetes Runbooks and troubleshooting
-+ [Troubleshoot Clusters](https://kubernetes.io/docs/tasks/debug-application-cluster/debug-cluster/)
-+ [Cloud.gov Kubernetes Runbook](https://landing.app.cloud.gov/docs/ops/runbook/troubleshooting-kubernetes/)
-+ [Recover a Broken Cluster](https://codefresh.io/Kubernetes-Tutorial/recover-broken-kubernetes-cluster/)

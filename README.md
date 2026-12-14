@@ -340,7 +340,7 @@ Set these Prometheus scrape options to keep full rule, alert, and dashboard cove
 
 ## OpenTelemetry
 
-Set `otel.enabled: true` in `_config` to replace the Prometheus alerts with OpenTelemetry alerts. It is all or nothing: no `Kube...` alerts are generated while it is on, including those with no OTel equivalent yet. OTel alerts start with `K8s` and are in the [runbook](runbook.md#opentelemetry-alerts). Recording rules are unchanged.
+Set `otel.enabled: true` in `_config` to replace the Prometheus alerts with OpenTelemetry alerts. It is all or nothing: no `Kube...` alerts are generated while it is on, including those with no OTel equivalent yet. OTel alerts start with `K8s` and are in the [runbook](runbook.md#opentelemetry-alert-runbooks). Recording rules are unchanged.
 
 ```jsonnet
     otel: { enabled: true },
