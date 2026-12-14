@@ -347,11 +347,11 @@ Two settings choose which alerts are generated. Each source has its own independ
     otel: { enabled: false },
 ```
 
-| Fleet | `prometheus.enabled` | `otel.enabled` |
-|-------|----------------------|----------------|
-| Prometheus only (default) | `true` | `false` |
-| OTel only | `false` | `true` |
-| Mixed | `true` | `true` |
+| Fleet                     | `prometheus.enabled` | `otel.enabled` |
+|---------------------------|----------------------|----------------|
+| Prometheus only (default) | `true`               | `false`        |
+| OTel only                 | `false`              | `true`         |
+| Mixed                     | `true`               | `true`         |
 
 At least one must be `true`. The OTel alerts are in the [runbook](runbook.md#opentelemetry-alert-runbooks). Both settings only affect alerts for now; recording rules are unchanged.
 
