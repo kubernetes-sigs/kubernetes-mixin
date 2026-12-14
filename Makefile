@@ -113,7 +113,7 @@ jsonnet-fmt: $(JSONNETFMT_BIN)
 markdownfmt: $(MARKDOWNFMT_BIN)
 	@for file in $(MD_FILES); do $(MARKDOWNFMT_BIN) -w -gofmt $$file; done
 
-prometheus_alerts.yaml: $(JSONNET_BIN) $(MIXIN_SOURCES) lib/alerts.jsonnet alerts/*.libsonnet
+prometheus_alerts.yaml: $(JSONNET_BIN) $(MIXIN_SOURCES) lib/alerts.jsonnet lib/otel/*.libsonnet alerts/*.libsonnet alerts/otel/*.libsonnet
 	@$(JSONNET_BIN) -J vendor -S lib/alerts.jsonnet > $@
 
 prometheus_rules.yaml: $(JSONNET_BIN) $(MIXIN_SOURCES) lib/rules.jsonnet rules/*.libsonnet

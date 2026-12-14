@@ -340,13 +340,13 @@ Set these Prometheus scrape options to keep full rule, alert, and dashboard cove
 
 ## OpenTelemetry
 
-Set `otel.enabled: true` in `_config` to generate alerts from OpenTelemetry Collector metrics instead of Prometheus exporter metrics. The OTel alerts are named with a `K8s` prefix (for example `K8sNodeNotReady`) and are listed in the [runbook](runbook.md#opentelemetry-alerts). Recording rules are unaffected and stay Prometheus-only.
+Set `otel.enabled: true` in `_config` to replace the Prometheus alerts with OpenTelemetry alerts. It is all or nothing: no `Kube...` alerts are generated while it is on, including those with no OTel equivalent yet. OTel alerts start with `K8s` and are in the [runbook](runbook.md#opentelemetry-alerts). Recording rules are unchanged.
 
 ```jsonnet
     otel: { enabled: true },
 ```
 
-Currently this adds the node condition, eviction and pod limit alerts. They require the `k8s_cluster` receiver, with the cluster name set as the `k8s_cluster_name` label:
+Currently the OTel alerts are the node condition, eviction and pod limit alerts. They require the `k8s_cluster` receiver, with the cluster name set as the `k8s_cluster_name` label:
 
 ```yaml
 k8s_cluster:
