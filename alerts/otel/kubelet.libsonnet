@@ -14,6 +14,7 @@
 // limitations under the License.
 
 local podStatus = import '../../lib/otel/pod_status.libsonnet';
+local utils = import '../../lib/utils.libsonnet';
 local tsqtsq = import 'github.com/grafana/tsqtsq/jsonnet/promql.libsonnet';
 
 local promql = tsqtsq.promql;
@@ -21,6 +22,13 @@ local promql = tsqtsq.promql;
 {
   otel+:: {
     prometheusAlerts+:: {
+      local grouping = utils.grouping(
+        $._config,
+        'alertingRules',
+        'otel kubelet alerting rules',
+        ['k8s_cluster_name', 'k8s_node_name', 'k8s_namespace_name', 'k8s_pod_name']
+      ),
+
       groups+: [
         {
           name: 'k8s.node_component.kubelet',
@@ -28,7 +36,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodeNotReady',
               expr: promql.lte({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: 'k8s_node_condition_ready' }),
+                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels, expr: 'k8s_node_condition_ready' }),
                 right: '0',
               }),
               'for': '15m',
@@ -43,7 +51,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodeMemoryPressure',
               expr: promql.eq({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: 'k8s_node_condition_memory_pressure' }),
+                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels, expr: 'k8s_node_condition_memory_pressure' }),
                 right: '1',
               }),
               'for': '10m',
@@ -58,7 +66,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodeDiskPressure',
               expr: promql.eq({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: 'k8s_node_condition_disk_pressure' }),
+                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels, expr: 'k8s_node_condition_disk_pressure' }),
                 right: '1',
               }),
               'for': '10m',
@@ -73,7 +81,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodePIDPressure',
               expr: promql.eq({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: 'k8s_node_condition_pid_pressure' }),
+                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels, expr: 'k8s_node_condition_pid_pressure' }),
                 right: '1',
               }),
               'for': '10m',
@@ -89,17 +97,17 @@ local promql = tsqtsq.promql;
               alert: 'K8sNodeEviction',
               expr: promql.gt({
                 left: promql.count({
-                  by: ['k8s_cluster_name', 'k8s_node_name'],
+                  by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels,
                   expr: promql.unless({
                     left: promql.max({
-                      by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name', 'k8s_node_name'],
+                      by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name', 'k8s_node_name'] + grouping.labels,
                       expr: promql.eq({ left: 'k8s_pod_status_reason', right: podStatus.reason.evicted }),
                     }),
                     right: promql.max({
-                      by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name'],
+                      by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name'] + grouping.labels,
                       expr: promql.eq({ left: 'k8s_pod_status_reason' + ' ' + promql.offset({ units: { m: 15 } }), right: podStatus.reason.evicted }),
                     }),
-                    on: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name'],
+                    on: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name'] + grouping.labels,
                   }),
                 }),
                 right: '%g' % [$._config.KubeNodeEvictionRateThreshold * 900],

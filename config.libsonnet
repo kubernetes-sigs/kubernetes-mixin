@@ -167,6 +167,9 @@
     // instead of classic _bucket-based ones.
     nativeHistograms: false,
 
+    // Evictions per second that will trigger an alert. The default value will trigger on any evictions.
+    KubeNodeEvictionRateThreshold: 0.0,
+
     prometheus: {
       enabled: true,
     },

@@ -1,0 +1,89 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+rule_files:
+- ../tmp/otel-grouped-alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    name: a node condition alert keeps the tenant label and only fires for the tenant that has the condition
+    input_series:
+      - series: 'k8s_node_condition_disk_pressure{k8s_cluster_name="c1",k8s_node_name="n1",tenant="a"}'
+        values: '1x20'
+      - series: 'k8s_node_condition_disk_pressure{k8s_cluster_name="c1",k8s_node_name="n1",tenant="b"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: K8sNodeDiskPressure
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              k8s_cluster_name: c1
+              k8s_node_name: n1
+              tenant: a
+            exp_annotations:
+              summary: 'Node has an active DiskPressure Condition.'
+              description: 'n1 has an active DiskPressure Condition. Available disk space or inodes have fallen below the eviction threshold; the kubelet will garbage collect images and may start evicting pods.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodediskpressure'
+
+  - interval: 1m
+    name: a newly evicted pod fires for its tenant, and an already evicted pod with the same name in another tenant does not suppress it
+    input_series:
+      - series: 'k8s_pod_status_reason{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="old",k8s_node_name="node-1",tenant="a"}'
+        values: '1x50'
+      - series: 'k8s_pod_status_reason{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="new",k8s_node_name="node-1",tenant="a"}'
+        values: '_x20 1x30'
+      - series: 'k8s_pod_status_reason{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="new",k8s_node_name="node-1",tenant="b"}'
+        values: '1x50'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: K8sNodeEviction
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              k8s_cluster_name: c1
+              k8s_node_name: node-1
+              tenant: a
+            exp_annotations:
+              summary: 'Node is evicting pods.'
+              description: 'Node node-1 has evicted 1 pod(s) in the last 15 minutes.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodeeviction'
+
+  - interval: 1m
+    name: a node at its pod limit fires without the tenant label and counts the pods of every tenant together
+    input_series:
+      - series: 'k8s_node_allocatable_pods{k8s_cluster_name="c1",k8s_node_name="node-full"}'
+        values: '2x19'
+      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="a",k8s_node_name="node-full",tenant="a"}'
+        values: '2x19'
+      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="b",k8s_node_name="node-full",tenant="b"}'
+        values: '2x19'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: K8sNodeTooManyPods
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: K8sNodeTooManyPods
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              k8s_cluster_name: c1
+              k8s_node_name: node-full
+            exp_annotations:
+              summary: 'Node is close to its pod limit.'
+              description: 'Node node-full is running 100% of its pod limit.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodetoomanypods'
