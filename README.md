@@ -368,16 +368,24 @@ k8s_cluster:
 
 Without these settings the affected alerts have no data and never fire: the default is `[Ready]` for node conditions and `[]` for allocatable types, and `k8s.pod.status_reason` is disabled by default.
 
-### Roadmap
+### Design decisions
 
-Decisions for merging [grafana/kubernetes-mixin-otel](https://github.com/grafana/kubernetes-mixin-otel) into this mixin, built on the `mixin-v2-otel` branch in small PRs, alerts first:
+These guide the merge of [grafana/kubernetes-mixin-otel](https://github.com/grafana/kubernetes-mixin-otel) into this mixin.
 
 - Where data has to be translated, Prometheus is translated to OTel names and labels, never the other way around.
 - Alerting and recording rules have one independent set per source. They are never translated between sources, and a mixed fleet gets both sets.
 - Dashboards are one set. Their queries translate Prometheus metrics and labels to the OTel ones at query time, so a mixed fleet works in the same dashboards. Panels with no OTel data are hidden when only OTel is enabled.
-- Recording rules are not changed yet, and OTel has none.
 - OTel code lives in `otel/` subfolders.
-- Order: kubelet alerts, resource alerts, recording rules (to be scoped), then the dashboards one group at a time (pod, namespace and cluster, network, persistent volumes), then docs and CI.
+
+### Roadmap
+
+The merge is built on the `mixin-v2-otel` branch in small PRs, in this order:
+
+1. Kubelet alerts
+2. Resource alerts
+3. Recording rules (to be scoped, OTel has none yet)
+4. Dashboards, one group at a time: pod, namespace and cluster, network, persistent volumes
+5. Docs and CI
 
 ## Customising the mixin
 
