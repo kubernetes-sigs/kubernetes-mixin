@@ -125,14 +125,14 @@ local promql = tsqtsq.promql;
               expr: promql.gt({
                 left: promql.div({
                   left: promql.count({
-                    by: ['k8s_cluster_name', 'k8s_node_name'],
+                    by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels,
                     expr: promql.max({
-                      by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name', 'k8s_node_name'],
+                      by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name', 'k8s_node_name'] + grouping.labels,
                       expr: promql.lte({ left: 'k8s_pod_phase', right: podStatus.phase.running }),
                     }),
                   }),
                   right: promql.gt({
-                    left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: 'k8s_node_allocatable_pods' }),
+                    left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels, expr: 'k8s_node_allocatable_pods' }),
                     right: '1',
                   }),
                 }),

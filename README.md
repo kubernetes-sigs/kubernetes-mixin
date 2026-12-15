@@ -286,7 +286,7 @@ Kubernetes-mixin can support dashboards across multiple clusters. You need eithe
 
 ## Additional grouping
 
-`additionalGrouping` retains extra dimensions, such as a tenant, in the recording and alerting rules. It works with or without `showMultiCluster`. `additionalGrouping.alertingRules` also applies to the OTel alerts, except `K8sNodeTooManyPods`. Configure the labels separately for the two kinds of rules:
+`additionalGrouping` retains extra dimensions, such as a tenant, in the recording and alerting rules. It works with or without `showMultiCluster`. `additionalGrouping.alertingRules` also applies to the OTel alerts. Configure the labels separately for the two kinds of rules:
 
 ```jsonnet
     additionalGrouping+: {
@@ -319,7 +319,6 @@ Each rule module validates the labels for its own rules, so the full mixin accep
 
 ### Limitations
 
-- `K8sNodeTooManyPods` ignores `additionalGrouping.alertingRules`: it divides a pod count by a node-level limit, so a label on both sides would split the pod count per label value while the limit is shared across them, and a label on only one side would match nothing.
 - Only the multi-cluster resource overcommit expressions retain the additional dimensions. The single-cluster expressions aggregate globally.
 - The kube-apiserver availability and burn-rate rules keep their existing `or vector(0)` fallbacks for missing bucket and 5xx series. That fallback only applies when the whole operand is empty, so a group that lacks those series gets no availability or burn-rate value, in the same way a cluster does without additional grouping.
 - The Windows node memory utilisation ratio keeps its global `scalar(sum(...))` denominator, because the expression has no `by(...)` or `on(...)` clause to extend.

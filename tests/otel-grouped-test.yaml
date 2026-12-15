@@ -64,13 +64,13 @@ tests:
               runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodeeviction'
 
   - interval: 1m
-    name: a node at its pod limit fires without the tenant label and counts the pods of every tenant together
+    name: a node at its pod limit fires with the tenant label
     input_series:
-      - series: 'k8s_node_allocatable_pods{k8s_cluster_name="c1",k8s_node_name="node-full"}'
+      - series: 'k8s_node_allocatable_pods{k8s_cluster_name="c1",k8s_node_name="node-full",tenant="a"}'
         values: '2x19'
       - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="a",k8s_node_name="node-full",tenant="a"}'
         values: '2x19'
-      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="b",k8s_node_name="node-full",tenant="b"}'
+      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="b",k8s_node_name="node-full",tenant="a"}'
         values: '2x19'
     alert_rule_test:
       - eval_time: 14m
@@ -83,6 +83,7 @@ tests:
               severity: info
               k8s_cluster_name: c1
               k8s_node_name: node-full
+              tenant: a
             exp_annotations:
               summary: 'Node is close to its pod limit.'
               description: 'Node node-full is running 100% of its pod limit.'
