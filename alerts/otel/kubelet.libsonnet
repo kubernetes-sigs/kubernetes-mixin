@@ -14,7 +14,6 @@
 // limitations under the License.
 
 local podStatus = import '../../lib/otel/pod_status.libsonnet';
-local selectors = import '../../lib/otel/selectors.libsonnet';
 local tsqtsq = import 'github.com/grafana/tsqtsq/jsonnet/promql.libsonnet';
 
 local promql = tsqtsq.promql;
@@ -29,7 +28,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodeNotReady',
               expr: promql.lte({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: selectors.withCustomAttributes('k8s_node_condition_ready', $._config) }),
+                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: 'k8s_node_condition_ready' }),
                 right: '0',
               }),
               'for': '15m',
@@ -44,7 +43,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodeMemoryPressure',
               expr: promql.eq({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: selectors.withCustomAttributes('k8s_node_condition_memory_pressure', $._config) }),
+                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: 'k8s_node_condition_memory_pressure' }),
                 right: '1',
               }),
               'for': '10m',
@@ -59,7 +58,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodeDiskPressure',
               expr: promql.eq({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: selectors.withCustomAttributes('k8s_node_condition_disk_pressure', $._config) }),
+                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: 'k8s_node_condition_disk_pressure' }),
                 right: '1',
               }),
               'for': '10m',
@@ -74,7 +73,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodePIDPressure',
               expr: promql.eq({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: selectors.withCustomAttributes('k8s_node_condition_pid_pressure', $._config) }),
+                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: 'k8s_node_condition_pid_pressure' }),
                 right: '1',
               }),
               'for': '10m',
@@ -94,11 +93,11 @@ local promql = tsqtsq.promql;
                   expr: promql.unless({
                     left: promql.max({
                       by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name', 'k8s_node_name'],
-                      expr: promql.eq({ left: selectors.withCustomAttributes('k8s_pod_status_reason', $._config), right: podStatus.reason.evicted }),
+                      expr: promql.eq({ left: 'k8s_pod_status_reason', right: podStatus.reason.evicted }),
                     }),
                     right: promql.max({
                       by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name'],
-                      expr: promql.eq({ left: selectors.withCustomAttributes('k8s_pod_status_reason', $._config) + ' ' + promql.offset({ units: { m: 15 } }), right: podStatus.reason.evicted }),
+                      expr: promql.eq({ left: 'k8s_pod_status_reason' + ' ' + promql.offset({ units: { m: 15 } }), right: podStatus.reason.evicted }),
                     }),
                     on: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name'],
                   }),
@@ -121,11 +120,11 @@ local promql = tsqtsq.promql;
                     by: ['k8s_cluster_name', 'k8s_node_name'],
                     expr: promql.max({
                       by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name', 'k8s_node_name'],
-                      expr: promql.lte({ left: selectors.withCustomAttributes('k8s_pod_phase', $._config), right: podStatus.phase.running }),
+                      expr: promql.lte({ left: 'k8s_pod_phase', right: podStatus.phase.running }),
                     }),
                   }),
                   right: promql.gt({
-                    left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: selectors.withCustomAttributes('k8s_node_allocatable_pods', $._config) }),
+                    left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'], expr: 'k8s_node_allocatable_pods' }),
                     right: '1',
                   }),
                 }),
