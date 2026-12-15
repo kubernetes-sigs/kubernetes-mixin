@@ -383,9 +383,8 @@ The merge is built on the `mixin-v2-otel` branch in small PRs, in this order:
 
 1. Kubelet alerts
 2. Resource alerts
-3. Recording rules (to be scoped, OTel has none yet)
-4. Dashboards, one group at a time: pod, namespace and cluster, network, persistent volumes
-5. Docs and CI
+3. Dashboards, one group at a time: pod, namespace and cluster, network, persistent volumes
+4. Docs and CI
 
 ## Customising the mixin
 
