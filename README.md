@@ -372,7 +372,7 @@ Without these settings the affected alerts have no data and never fire: the defa
 
 These guide the merge of [grafana/kubernetes-mixin-otel](https://github.com/grafana/kubernetes-mixin-otel) into this mixin.
 
-- Where data has to be translated, Prometheus is translated to OTel names and labels, never the other way around.
+- Where data has to be translated, Prometheus is translated to OTel names and labels, not the other way around.
 - Alerting and recording rules have one independent set per source. They are never translated between sources, and a mixed fleet gets both sets.
 - Dashboards are one set. Their queries translate Prometheus metrics and labels to the OTel ones at query time, so a mixed fleet works in the same dashboards. Panels with no OTel data are hidden when only OTel is enabled.
 - OTel code lives in `otel/` subfolders.
