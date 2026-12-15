@@ -84,6 +84,7 @@ rsync -a --delete --exclude='/.git' --exclude='/.context' --exclude='/tmp' \
 # Reapply the adapter to pristine scripts. It changes input acquisition only.
 cp "$upstream"/hack/sync_*.py chart/hack/
 (cd chart/hack && patch -s -p0 < "$scripts/local-sources.patch")
-rm -f chart/templates/{prometheus/rules-1.14,grafana/dashboards-1.14}/*.yaml
+find chart/templates/prometheus chart/templates/grafana -type f \
+    \( -path '*/rules-*/*.yaml' -o -path '*/dashboards-*/*.yaml' \) -delete
 venv/bin/python chart/hack/sync_prometheus_rules.py
 venv/bin/python chart/hack/sync_grafana_dashboards.py
