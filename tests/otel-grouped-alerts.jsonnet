@@ -17,8 +17,10 @@ local mixin = import '../mixin.libsonnet';
 
 local configured = mixin {
   _config+:: {
-    prometheus+: { enabled: false },
-    otel+: { enabled: true },
+    queryTypes+: {
+      prometheus+: { enabled: false },
+      otel+: { enabled: true },
+    },
     additionalGrouping+: { alertingRules: ['tenant'] },
   },
 };

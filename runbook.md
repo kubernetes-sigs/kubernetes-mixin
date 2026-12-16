@@ -15,7 +15,7 @@ limitations under the License. -->
 
 # Kubernetes Alert Runbooks
 
-Runbooks for the OTel alerts, generated when `_config.otel.enabled` is `true`, are in [OpenTelemetry Alert Runbooks](#opentelemetry-alert-runbooks) below.
+Runbooks for the OTel alerts, generated when `_config.queryTypes.otel.enabled` is `true`, are in [OpenTelemetry Alert Runbooks](#opentelemetry-alert-runbooks) below.
 
 As Rob Ewaschuk [puts it](https://docs.google.com/document/d/199PqyG3UsyXlwieHaqbGiWVa8eMWi8zzAn0YfcApr8Q/edit#):
 
@@ -344,7 +344,7 @@ This page collects this repositories alerts and begins the process of describing
 
 # OpenTelemetry Alert Runbooks
 
-These alerts are generated only when `_config.otel.enabled` is `true`. They are built on OpenTelemetry receiver metrics rather than kube-state-metrics, so they are separate from, and not interchangeable with, the alerts above.
+These alerts are generated only when `_config.queryTypes.otel.enabled` is `true`. They are built on OpenTelemetry receiver metrics rather than kube-state-metrics, so they are separate from, and not interchangeable with, the alerts above.
 
 Node condition alerts read `k8s.node.condition_<name>` from the [k8sclusterreceiver](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.153.0/receiver/k8sclusterreceiver), which emits one metric per entry in `node_conditions_to_report` (default `[Ready]`). A condition absent from that list produces no metric at all, not a zero, so if one of these alerts never fires, check the collector config first. Values are `1` for True, `0` for False and `-1` for Unknown.
 

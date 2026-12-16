@@ -315,7 +315,7 @@ These settings extend only expressions that already surface labels through group
 
 When a grouping-aware rule is known to consume, overwrite, or otherwise be unable to preserve a configured label, rendering fails instead of silently omitting that label. Rendering also fails when a configured label would be removed by a `without` aggregation, and labels used by recording-backed alerts must be configured in both lists.
 
-Each rule module validates the labels for its own rules, so the full mixin accepts only labels that every module included by `prometheus.enabled` and `otel.enabled` can preserve, while a module that is imported on its own checks only its own rules. These checks apply regardless of `showMultiCluster`, `nativeHistograms` and the API server SLO windows, so switching any of these settings never makes a rendering configuration fail.
+Each rule module validates the labels for its own rules, so the full mixin accepts only labels that every module included by `queryTypes.prometheus.enabled` and `queryTypes.otel.enabled` can preserve, while a module that is imported on its own checks only its own rules. These checks apply regardless of `showMultiCluster`, `nativeHistograms` and the API server SLO windows, so switching any of these settings never makes a rendering configuration fail.
 
 ### Limitations
 
@@ -343,15 +343,17 @@ Set these Prometheus scrape options to keep full rule, alert, and dashboard cove
 Two settings choose which alerts are generated. Each source has its own independent set of alerts, so a cluster only fires the alerts whose metrics it has.
 
 ```jsonnet
-    prometheus: { enabled: true },
-    otel: { enabled: false },
+    queryTypes: {
+      prometheus: { enabled: true },
+      otel: { enabled: false },
+    },
 ```
 
-| Fleet                     | `prometheus.enabled` | `otel.enabled` |
-|---------------------------|----------------------|----------------|
-| Prometheus only (default) | `true`               | `false`        |
-| OTel only                 | `false`              | `true`         |
-| Mixed                     | `true`               | `true`         |
+| Fleet                     | `queryTypes.prometheus.enabled` | `queryTypes.otel.enabled` |
+|---------------------------|---------------------------------|---------------------------|
+| Prometheus only (default) | `true`                          | `false`                   |
+| OTel only                 | `false`                         | `true`                    |
+| Mixed                     | `true`                          | `true`                    |
 
 At least one must be `true`. The OTel alerts are in the [runbook](runbook.md#opentelemetry-alert-runbooks). Both settings only affect alerts for now; recording rules are unchanged.
 

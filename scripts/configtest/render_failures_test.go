@@ -239,7 +239,7 @@ func cases() []testCase {
 	for _, label := range []string{"k8s_cluster_name", "k8s_node_name", "k8s_namespace_name", "k8s_pod_name"} {
 		add("otelKubeletAlerts", otelKubeletAlerts, label, alertingPreserved+"otel kubelet alerting rules: "+label)
 	}
-	add("fullAlertingOtelOnly", fullAlerting.withConfig("prometheus+: { enabled: false }, otel+: { enabled: true },"), "tenant-id", alertingConfig+" contains an invalid Prometheus label name:")
+	add("fullAlertingOtelOnly", fullAlerting.withConfig("queryTypes+: { prometheus+: { enabled: false }, otel+: { enabled: true } },"), "tenant-id", alertingConfig+" contains an invalid Prometheus label name:")
 	// The overcommit and burn-rate checks do not depend on showMultiCluster or the SLO windows.
 	add("resourceAlerts", resourceAlerts, "pod", alertingPreserved+"kubernetes-resources alerting rules: pod")
 	add("resourceAlertsMultiCluster", resourceAlerts.withConfig("showMultiCluster: true,"), "pod", alertingPreserved+"kubernetes-resources alerting rules: pod")

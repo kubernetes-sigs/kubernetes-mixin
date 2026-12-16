@@ -36,7 +36,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodeNotReady',
               expr: promql.lte({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels, expr: 'k8s_node_condition_ready' }),
+                left: promql.max({ by: grouping.arrayBy(['k8s_cluster_name', 'k8s_node_name']), expr: 'k8s_node_condition_ready' }),
                 right: '0',
               }),
               'for': '15m',
@@ -51,7 +51,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodeMemoryPressure',
               expr: promql.eq({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels, expr: 'k8s_node_condition_memory_pressure' }),
+                left: promql.max({ by: grouping.arrayBy(['k8s_cluster_name', 'k8s_node_name']), expr: 'k8s_node_condition_memory_pressure' }),
                 right: '1',
               }),
               'for': '10m',
@@ -66,7 +66,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodeDiskPressure',
               expr: promql.eq({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels, expr: 'k8s_node_condition_disk_pressure' }),
+                left: promql.max({ by: grouping.arrayBy(['k8s_cluster_name', 'k8s_node_name']), expr: 'k8s_node_condition_disk_pressure' }),
                 right: '1',
               }),
               'for': '10m',
@@ -81,7 +81,7 @@ local promql = tsqtsq.promql;
             {
               alert: 'K8sNodePIDPressure',
               expr: promql.eq({
-                left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels, expr: 'k8s_node_condition_pid_pressure' }),
+                left: promql.max({ by: grouping.arrayBy(['k8s_cluster_name', 'k8s_node_name']), expr: 'k8s_node_condition_pid_pressure' }),
                 right: '1',
               }),
               'for': '10m',
@@ -97,17 +97,17 @@ local promql = tsqtsq.promql;
               alert: 'K8sNodeEviction',
               expr: promql.gt({
                 left: promql.count({
-                  by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels,
+                  by: grouping.arrayBy(['k8s_cluster_name', 'k8s_node_name']),
                   expr: promql.unless({
                     left: promql.max({
-                      by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name', 'k8s_node_name'] + grouping.labels,
+                      by: grouping.arrayBy(['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name', 'k8s_node_name']),
                       expr: promql.eq({ left: 'k8s_pod_status_reason', right: podStatus.reason.evicted }),
                     }),
                     right: promql.max({
-                      by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name'] + grouping.labels,
+                      by: grouping.arrayBy(['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name']),
                       expr: promql.eq({ left: 'k8s_pod_status_reason' + ' ' + promql.offset({ units: { m: 15 } }), right: podStatus.reason.evicted }),
                     }),
-                    on: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name'] + grouping.labels,
+                    on: grouping.arrayBy(['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name']),
                   }),
                 }),
                 right: '%g' % [$._config.KubeNodeEvictionRateThreshold * 900],
@@ -125,14 +125,14 @@ local promql = tsqtsq.promql;
               expr: promql.gt({
                 left: promql.div({
                   left: promql.count({
-                    by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels,
+                    by: grouping.arrayBy(['k8s_cluster_name', 'k8s_node_name']),
                     expr: promql.max({
-                      by: ['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name', 'k8s_node_name'] + grouping.labels,
+                      by: grouping.arrayBy(['k8s_cluster_name', 'k8s_namespace_name', 'k8s_pod_name', 'k8s_node_name']),
                       expr: promql.lte({ left: 'k8s_pod_phase', right: podStatus.phase.running }),
                     }),
                   }),
                   right: promql.gt({
-                    left: promql.max({ by: ['k8s_cluster_name', 'k8s_node_name'] + grouping.labels, expr: 'k8s_node_allocatable_pods' }),
+                    left: promql.max({ by: grouping.arrayBy(['k8s_cluster_name', 'k8s_node_name']), expr: 'k8s_node_allocatable_pods' }),
                     right: '1',
                   }),
                 }),

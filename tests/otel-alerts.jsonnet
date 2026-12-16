@@ -18,8 +18,8 @@ local mixin = import '../mixin.libsonnet';
 local alertNames(alerts) = std.set([rule.alert for group in alerts.groups for rule in group.rules]);
 
 local prometheusOnly = mixin;
-local mixed = mixin { _config+:: { otel+: { enabled: true } } };
-local otelOnly = mixin { _config+:: { prometheus+: { enabled: false }, otel+: { enabled: true } } };
+local mixed = mixin { _config+:: { queryTypes+: { otel+: { enabled: true } } } };
+local otelOnly = mixin { _config+:: { queryTypes+: { prometheus+: { enabled: false }, otel+: { enabled: true } } } };
 
 assert alertNames(otelOnly.prometheusAlerts) == alertNames(otelOnly.otel.prometheusAlerts) : 'with only otel enabled, prometheusAlerts must contain exactly the otel alerts, got %s' % [alertNames(otelOnly.prometheusAlerts)];
 

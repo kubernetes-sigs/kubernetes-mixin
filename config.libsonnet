@@ -170,12 +170,13 @@
     // Evictions per second that will trigger an alert. The default value will trigger on any evictions.
     KubeNodeEvictionRateThreshold: 0.0,
 
-    prometheus: {
-      enabled: true,
-    },
-
-    otel: {
-      enabled: false,
+    queryTypes: {
+      prometheus: {
+        enabled: true,
+      },
+      otel: {
+        enabled: false,
+      },
     },
 
     // Additional grouping instructions for `by` and `on` expressions.
