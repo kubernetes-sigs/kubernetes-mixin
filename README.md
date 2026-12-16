@@ -193,6 +193,8 @@ std.manifestYamlDoc(kubernetes.prometheusRules)
 
 Repository validation, tests, linting, and generated metric requirements use an internal maximal rules profile so that opt-in groups remain fully checked even though they are omitted from the default render.
 
+The extended workload rules support [`additionalGrouping.recordingRules`](#additional-grouping) like the other application rules. The configured labels join the `by(...)` and `on(...)` clauses, except that `pod` is left out of the clauses over ReplicaSet, Job and workload spec metrics, which do not carry it.
+
 When adding another configuration option that guards rule groups, keep its public default conservative and enable it in `lib/rules-all.libsonnet`. This keeps the centralized validation profile complete without adding feature-specific renderers under the test directories.
 
 ### Dashboards for Windows Nodes
@@ -336,6 +338,8 @@ These settings extend only expressions that already surface labels through group
 When a grouping-aware rule is known to consume, overwrite, or otherwise be unable to preserve a configured label, rendering fails instead of silently omitting that label. Rendering also fails when a configured label would be removed by a `without` aggregation, and labels used by recording-backed alerts must be configured in both lists.
 
 Each rule module validates the labels for its own rules, so the full mixin accepts only labels that every included module can preserve, while a module that is imported on its own checks only its own rules. These checks apply regardless of `showMultiCluster`, `nativeHistograms` and the API server SLO windows, so switching any of these settings never makes a rendering configuration fail.
+
+The one exception is [`includeExtendedWorkloadRecordingRules`](#extended-workload-recording-rules). Enabling it makes the application rules also reject `owner_kind`, `owner_name`, `owner_is_controller` and `workload_is_controller`. The extended rules derive or join on these labels, and the pod status metrics they read do not carry them. A configuration that sets one of them keeps rendering with the default rules and fails once the extended rules are enabled.
 
 ### Limitations
 

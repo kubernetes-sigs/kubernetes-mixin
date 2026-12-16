@@ -124,7 +124,7 @@ $(ALL_RULES_FILE): $(JSONNET_BIN) $(MIXIN_SOURCES) lib/rules-all.jsonnet lib/rul
 	@mkdir -p $(dir $@)
 	@$(JSONNET_BIN) -J vendor -S lib/rules-all.jsonnet > $@
 
-tmp/additional-grouping-%.yaml: tests/additional-grouping-%.jsonnet $(JSONNET_BIN) $(JSONNET_VENDOR) $(MIXIN_SOURCES) rules/*.libsonnet alerts/*.libsonnet
+tmp/additional-grouping-%.yaml: tests/additional-grouping-%.jsonnet $(JSONNET_BIN) $(JSONNET_VENDOR) $(MIXIN_SOURCES) lib/rules-all.libsonnet rules/*.libsonnet alerts/*.libsonnet
 	@mkdir -p $(@D)
 	@$(JSONNET_BIN) -J vendor -S $< > $@.tmp && mv $@.tmp $@
 

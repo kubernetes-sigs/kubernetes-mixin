@@ -26,7 +26,14 @@ local utils = import '../lib/utils.libsonnet';
       $._config,
       'recordingRules',
       'application recording rules',
-      ['endpoint', 'instance', 'job', 'job_name', 'phase', 'replicaset', 'service', 'workload', 'workload_type']
+      ['endpoint', 'instance', 'job', 'job_name', 'phase', 'replicaset', 'service', 'workload', 'workload_type'] + (
+        // The extended workload rules derive workload_is_controller, join on owner_is_controller, take
+        // owner_kind and owner_name from replicaset and job owners, and read pod status metrics that
+        // carry none of these labels.
+        if $._config.includeExtendedWorkloadRecordingRules
+        then ['owner_is_controller', 'owner_kind', 'owner_name', 'workload_is_controller']
+        else []
+      )
     ),
     local config = $._config {
       groupingClusterNamespacePodContainer: grouping.by([$._config.clusterLabel, 'namespace', 'pod', 'container']),
@@ -52,6 +59,35 @@ local utils = import '../lib/utils.libsonnet';
       ownerGroupingClusterReplicasetNamespaceOwnerName: grouping.by([$._config.clusterLabel, 'replicaset', 'namespace', 'owner_name'], ['pod']),
       ownerGroupingClusterNamespaceJobNameOwnerKindOwnerName: grouping.by([$._config.clusterLabel, 'namespace', 'job_name', 'owner_kind', 'owner_name'], ['pod']),
       ownerGroupingClusterNamespaceReplicasetOwnerKindOwnerName: grouping.by([$._config.clusterLabel, 'namespace', 'replicaset', 'owner_kind', 'owner_name'], ['pod']),
+    },
+
+    // Grouping and matching labels of the extended workload rules, always led by the cluster and
+    // namespace labels. Excluded labels are configured additional labels that the operand does not
+    // carry, such as `pod` on replicaset, job and workload spec metrics.
+    local workloadBy(labels, excluded=[]) = grouping.by(
+      [$._config.clusterLabel, $._config.namespaceLabel] + labels,
+      excluded
+    ),
+    local workloadConfig = config {
+      groupingPod: workloadBy(['pod']),
+      groupingPodPhase: workloadBy(['pod', 'phase']),
+      groupingPodWorkload: workloadBy(['pod', 'workload', 'workload_is_controller']),
+      groupingPodWorkloadType: workloadBy(['pod', 'workload', 'workload_type', 'workload_is_controller']),
+      groupingPodReplicaset: workloadBy(['pod', 'replicaset']),
+      groupingPodReplicasetOwnerIsController: workloadBy(['pod', 'replicaset', 'owner_is_controller']),
+      groupingPodJobName: workloadBy(['pod', 'job_name']),
+      groupingPodJobNameOwnerIsController: workloadBy(['pod', 'job_name', 'owner_is_controller']),
+      groupingWorkload: workloadBy(['workload', 'workload_is_controller']),
+      groupingWorkloadType: workloadBy(['workload', 'workload_type', 'workload_is_controller']),
+      groupingReplicaset: workloadBy(['replicaset'], ['pod']),
+      groupingReplicasetOwnerIsController: workloadBy(['replicaset', 'owner_is_controller'], ['pod']),
+      groupingReplicasetOwnerNameOwnerIsController: workloadBy(['replicaset', 'owner_name', 'owner_is_controller'], ['pod']),
+      groupingReplicasetOwnerKindOwnerNameOwnerIsController: workloadBy(['replicaset', 'owner_kind', 'owner_name', 'owner_is_controller'], ['pod']),
+      groupingJobName: workloadBy(['job_name'], ['pod']),
+      groupingJobNameOwnerIsController: workloadBy(['job_name', 'owner_is_controller'], ['pod']),
+      groupingJobNameOwnerNameOwnerIsController: workloadBy(['job_name', 'owner_name', 'owner_is_controller'], ['pod']),
+      groupingJobNameOwnerKindOwnerNameOwnerIsController: workloadBy(['job_name', 'owner_kind', 'owner_name', 'owner_is_controller'], ['pod']),
+      groupingDesiredWorkloadType: workloadBy(['workload', 'workload_type'], ['pod']),
     },
 
     local pascalCaseWorkloadTypes = {
@@ -81,17 +117,18 @@ local utils = import '../lib/utils.libsonnet';
         downcaseWorkloadTypes
     ),
     local podsForWorkload(podMetricExpr, extraGroupLabels, workloadExpr, dynamicWorkloadType=false) = (
+      local workloadTypeLabels = if dynamicWorkloadType then ['workload_type'] else [];
       |||
-        sum by (%(clusterLabel)s, %(namespaceLabel)s, workload, workload_is_controller%(workloadTypeLabel)s%(extraGroupLabels)s) (
+        sum by (%(groupingWorkloadSum)s) (
           (%(podMetricExpr)s)
-          * on (%(clusterLabel)s, %(namespaceLabel)s, pod) group_left (workload, workload_is_controller%(workloadTypeLabel)s)
-          topk by (%(clusterLabel)s, %(namespaceLabel)s, pod) (
+          * on (%(groupingPod)s) group_left (workload, workload_is_controller%(workloadTypeLabel)s)
+          topk by (%(groupingPod)s) (
             1,
             (%(workloadExpr)s)
           )
         )
-      ||| % ($._config {
-               extraGroupLabels: extraGroupLabels,
+      ||| % (workloadConfig {
+               groupingWorkloadSum: workloadBy(['workload', 'workload_is_controller'] + workloadTypeLabels + extraGroupLabels),
                podMetricExpr: podMetricExpr,
                workloadExpr: workloadExpr,
                workloadTypeLabel: if dynamicWorkloadType then ', workload_type' else '',
@@ -110,7 +147,7 @@ local utils = import '../lib/utils.libsonnet';
     local podWorkloadExprs = [
       // DaemonSet
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, workload, workload_is_controller) (
+        max by (%(groupingPodWorkload)s) (
           label_replace(
             label_replace(
               kube_pod_owner{%(kubeStateMetricsSelector)s, owner_kind="DaemonSet", owner_is_controller="true"},
@@ -119,22 +156,22 @@ local utils = import '../lib/utils.libsonnet';
             "workload_is_controller", "$1", "owner_is_controller", "(.+)"
           )
         )
-      ||| % $._config,
+      ||| % workloadConfig,
       // Deployment
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, workload, workload_is_controller) (
+        max by (%(groupingPodWorkload)s) (
           label_replace(
             label_replace(
-              max by (%(clusterLabel)s, %(namespaceLabel)s, pod, replicaset, owner_is_controller) (
+              max by (%(groupingPodReplicasetOwnerIsController)s) (
                 label_replace(
                   kube_pod_owner{%(kubeStateMetricsSelector)s, owner_kind="ReplicaSet", owner_is_controller="true"},
                   "replicaset", "$1", "owner_name", "(.+)"
                 )
               )
-              * on (%(clusterLabel)s, %(namespaceLabel)s, replicaset, owner_is_controller) group_left (owner_name)
-              topk by (%(clusterLabel)s, %(namespaceLabel)s, replicaset, owner_is_controller) (
+              * on (%(groupingReplicasetOwnerIsController)s) group_left (owner_name)
+              topk by (%(groupingReplicasetOwnerIsController)s) (
                 1,
-                max by (%(clusterLabel)s, %(namespaceLabel)s, replicaset, owner_name, owner_is_controller) (
+                max by (%(groupingReplicasetOwnerNameOwnerIsController)s) (
                   kube_replicaset_owner{%(kubeStateMetricsSelector)s, owner_kind="Deployment", owner_is_controller="true"}
                 )
               ),
@@ -143,25 +180,25 @@ local utils = import '../lib/utils.libsonnet';
             "workload_is_controller", "$1", "owner_is_controller", "(.+)"
           )
         )
-      ||| % $._config,
+      ||| % workloadConfig,
       // Job (Bare/StandAlone)
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, workload, workload_is_controller) (
+        max by (%(groupingPodWorkload)s) (
           label_replace(
             label_replace(
-              max by (%(clusterLabel)s, %(namespaceLabel)s, pod, job_name, owner_is_controller) (
+              max by (%(groupingPodJobNameOwnerIsController)s) (
                 label_replace(
                   kube_pod_owner{%(kubeStateMetricsSelector)s, owner_kind="Job", owner_is_controller="true"},
                   "job_name", "$1", "owner_name", "(.+)"
                 )
               )
-              * on (%(clusterLabel)s, %(namespaceLabel)s, job_name) group_left ()
-              max by (%(clusterLabel)s, %(namespaceLabel)s, job_name) (
+              * on (%(groupingJobName)s) group_left ()
+              max by (%(groupingJobName)s) (
                 kube_job_owner{%(kubeStateMetricsSelector)s, owner_kind=""}
                 OR
                 (
                   kube_job_owner{%(kubeStateMetricsSelector)s, owner_kind!=""}
-                  unless on (%(clusterLabel)s, %(namespaceLabel)s, job_name)
+                  unless on (%(groupingJobName)s)
                   kube_job_owner{%(kubeStateMetricsSelector)s, owner_is_controller="true"}
                 )
               ),
@@ -170,22 +207,22 @@ local utils = import '../lib/utils.libsonnet';
             "workload_is_controller", "$1", "owner_is_controller", "(.+)"
           )
         )
-      ||| % $._config,
+      ||| % workloadConfig,
       // Job (owned by Pod)
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, workload, workload_is_controller) (
+        max by (%(groupingPodWorkload)s) (
           label_replace(
             label_replace(
-              max by (%(clusterLabel)s, %(namespaceLabel)s, pod, job_name, owner_is_controller) (
+              max by (%(groupingPodJobNameOwnerIsController)s) (
                 label_replace(
                   kube_pod_owner{%(kubeStateMetricsSelector)s, owner_kind="Job", owner_is_controller="true"},
                   "job_name", "$1", "owner_name", "(.+)"
                 )
               )
-              * on (%(clusterLabel)s, %(namespaceLabel)s, job_name, owner_is_controller) group_left (owner_name)
-              topk by (%(clusterLabel)s, %(namespaceLabel)s, job_name) (
+              * on (%(groupingJobNameOwnerIsController)s) group_left (owner_name)
+              topk by (%(groupingJobName)s) (
                 1,
-                max by (%(clusterLabel)s, %(namespaceLabel)s, job_name, owner_name, owner_is_controller) (
+                max by (%(groupingJobNameOwnerNameOwnerIsController)s) (
                   kube_job_owner{%(kubeStateMetricsSelector)s, owner_kind="Pod", owner_is_controller="true"}
                 )
               ),
@@ -194,20 +231,20 @@ local utils = import '../lib/utils.libsonnet';
             "workload_is_controller", "$1", "owner_is_controller", "(.+)"
           )
         )
-      ||| % $._config,
+      ||| % workloadConfig,
       // ReplicaSet (Bare/StandAlone)
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, workload, workload_is_controller) (
+        max by (%(groupingPodWorkload)s) (
           label_replace(
             label_replace(
-              max by (%(clusterLabel)s, %(namespaceLabel)s, pod, replicaset, owner_is_controller) (
+              max by (%(groupingPodReplicasetOwnerIsController)s) (
                 label_replace(
                   kube_pod_owner{%(kubeStateMetricsSelector)s, owner_kind="ReplicaSet", owner_is_controller="true"},
                   "replicaset", "$1", "owner_name", "(.+)"
                 )
               )
-              * on (%(clusterLabel)s, %(namespaceLabel)s, replicaset) group_left ()
-              max by (%(clusterLabel)s, %(namespaceLabel)s, replicaset) (
+              * on (%(groupingReplicaset)s) group_left ()
+              max by (%(groupingReplicaset)s) (
                 kube_replicaset_owner{%(kubeStateMetricsSelector)s, owner_kind=""}
               ),
               "workload", "$1", "replicaset", "(.+)"
@@ -215,10 +252,10 @@ local utils = import '../lib/utils.libsonnet';
             "workload_is_controller", "$1", "owner_is_controller", "(.+)"
           )
         )
-      ||| % $._config,
+      ||| % workloadConfig,
       // StatefulSet
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, workload, workload_is_controller) (
+        max by (%(groupingPodWorkload)s) (
           label_replace(
             label_replace(
               kube_pod_owner{%(kubeStateMetricsSelector)s, owner_kind="StatefulSet", owner_is_controller="true"},
@@ -227,10 +264,10 @@ local utils = import '../lib/utils.libsonnet';
             "workload_is_controller", "$1", "owner_is_controller", "(.+)"
           )
         )
-      ||| % $._config,
+      ||| % workloadConfig,
       // Bare Pod
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, workload, workload_is_controller) (
+        max by (%(groupingPodWorkload)s) (
           label_replace(
             label_replace(
               kube_pod_owner{%(kubeStateMetricsSelector)s, owner_kind="", owner_name=""},
@@ -239,10 +276,10 @@ local utils = import '../lib/utils.libsonnet';
             "workload_is_controller", "true", "", ""
           )
         )
-      ||| % $._config,
+      ||| % workloadConfig,
       // Static Pod
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, workload, workload_is_controller) (
+        max by (%(groupingPodWorkload)s) (
           label_replace(
             label_replace(
               kube_pod_owner{%(kubeStateMetricsSelector)s, owner_kind="Node", owner_is_controller="true"},
@@ -251,22 +288,22 @@ local utils = import '../lib/utils.libsonnet';
             "workload_is_controller", "$1", "owner_is_controller", "(.+)"
           )
         )
-      ||| % $._config,
+      ||| % workloadConfig,
       // Custom ReplicaSet controller
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, workload, workload_type, workload_is_controller) (
+        max by (%(groupingPodWorkloadType)s) (
           label_replace(
             label_replace(label_replace(
-              max by (%(clusterLabel)s, %(namespaceLabel)s, pod, replicaset) (
+              max by (%(groupingPodReplicaset)s) (
                 label_replace(
                   kube_pod_owner{%(kubeStateMetricsSelector)s, owner_kind="ReplicaSet", owner_is_controller="true"},
                   "replicaset", "$1", "owner_name", "(.+)"
                 )
               )
-              * on (%(clusterLabel)s, %(namespaceLabel)s, replicaset) group_left (owner_kind, owner_name, owner_is_controller)
-              topk by (%(clusterLabel)s, %(namespaceLabel)s, replicaset, owner_kind, owner_name, owner_is_controller) (
+              * on (%(groupingReplicaset)s) group_left (owner_kind, owner_name, owner_is_controller)
+              topk by (%(groupingReplicasetOwnerKindOwnerNameOwnerIsController)s) (
                 1,
-                max by (%(clusterLabel)s, %(namespaceLabel)s, replicaset, owner_kind, owner_name, owner_is_controller) (
+                max by (%(groupingReplicasetOwnerKindOwnerNameOwnerIsController)s) (
                   kube_replicaset_owner{%(kubeStateMetricsSelector)s, owner_kind!="Deployment", owner_kind!="", owner_is_controller="true"}
                 )
               ),
@@ -275,10 +312,10 @@ local utils = import '../lib/utils.libsonnet';
             "workload_is_controller", "$1", "owner_is_controller", "(.+)"
           )
         )
-      ||| % $._config,
+      ||| % workloadConfig,
       // Custom direct Pod controller
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, workload, workload_type, workload_is_controller) (
+        max by (%(groupingPodWorkloadType)s) (
           label_replace(
             label_replace(label_replace(
               kube_pod_owner{%(kubeStateMetricsSelector)s, owner_kind!~"ReplicaSet|DaemonSet|StatefulSet|Job|Node", owner_kind!="", owner_is_controller="true"},
@@ -287,22 +324,22 @@ local utils = import '../lib/utils.libsonnet';
             "workload_is_controller", "$1", "owner_is_controller", "(.+)"
           )
         )
-      ||| % $._config,
+      ||| % workloadConfig,
       // Custom Job controller (including CronJob)
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, workload, workload_type, workload_is_controller) (
+        max by (%(groupingPodWorkloadType)s) (
           label_replace(
             label_replace(label_replace(
-              max by (%(clusterLabel)s, %(namespaceLabel)s, pod, job_name) (
+              max by (%(groupingPodJobName)s) (
                 label_replace(
                   kube_pod_owner{%(kubeStateMetricsSelector)s, owner_kind="Job", owner_is_controller="true"},
                   "job_name", "$1", "owner_name", "(.+)"
                 )
               )
-              * on (%(clusterLabel)s, %(namespaceLabel)s, job_name) group_left (owner_kind, owner_name, owner_is_controller)
-              topk by (%(clusterLabel)s, %(namespaceLabel)s, job_name, owner_is_controller) (
+              * on (%(groupingJobName)s) group_left (owner_kind, owner_name, owner_is_controller)
+              topk by (%(groupingJobNameOwnerIsController)s) (
                 1,
-                max by (%(clusterLabel)s, %(namespaceLabel)s, job_name, owner_kind, owner_name, owner_is_controller) (
+                max by (%(groupingJobNameOwnerKindOwnerNameOwnerIsController)s) (
                   kube_job_owner{%(kubeStateMetricsSelector)s, owner_kind!="Pod", owner_kind!="", owner_is_controller="true"}
                 )
               ),
@@ -311,21 +348,21 @@ local utils = import '../lib/utils.libsonnet';
             "workload_is_controller", "$1", "owner_is_controller", "(.+)"
           )
         )
-      ||| % $._config,
+      ||| % workloadConfig,
     ],
     local customPodWorkloadExpr = std.join('\nOR\n', [podWorkloadExprs[i] for i in std.range(8, 10)]),
     local readyPodMetricExpr = |||
-      max by (%(clusterLabel)s, %(namespaceLabel)s, pod) (
+      max by (%(groupingPod)s) (
         kube_pod_status_ready{%(kubeStateMetricsSelector)s, condition="true"}
       )
-    ||| % $._config,
+    ||| % workloadConfig,
     local phasePodMetricExpr(phase='') = (
       local phaseSelector = if phase != '' then ', phase="%(phase)s"' % { phase: phase } else '';
       |||
-        max by (%(clusterLabel)s, %(namespaceLabel)s, pod, phase) (
+        max by (%(groupingPodPhase)s) (
           kube_pod_status_phase{%(kubeStateMetricsSelector)s%(phaseSelector)s}
         )
-      ||| % ($._config { phaseSelector: phaseSelector })
+      ||| % (workloadConfig { phaseSelector: phaseSelector })
     ),
     local podPhases = ['Pending', 'Running', 'Succeeded', 'Failed', 'Unknown'],
     groups+: [
@@ -706,9 +743,9 @@ local utils = import '../lib/utils.libsonnet';
                 record: 'namespace_workload:kube_pod_owner:derived',
                 expr: (
                   |||
-                    max by (%(clusterLabel)s, %(namespaceLabel)s, workload, workload_is_controller) (%(workloadExpr)s)
+                    max by (%(groupingWorkload)s) (%(workloadExpr)s)
                   ||| % (
-                    $._config {
+                    workloadConfig {
                       workloadExpr: podWorkloadExprs[i],
                     }
                   )
@@ -723,9 +760,9 @@ local utils = import '../lib/utils.libsonnet';
                 record: 'namespace_workload:kube_pod_owner:derived',
                 expr: (
                   |||
-                    max by (%(clusterLabel)s, %(namespaceLabel)s, workload, workload_type, workload_is_controller) (%(workloadExpr)s)
+                    max by (%(groupingWorkloadType)s) (%(workloadExpr)s)
                   ||| % (
-                    $._config {
+                    workloadConfig {
                       workloadExpr: customPodWorkloadExpr,
                     }
                   )
@@ -734,7 +771,7 @@ local utils = import '../lib/utils.libsonnet';
             ] + [
               {
                 record: 'namespace_workload:kube_pods_ready:sum',
-                expr: podsForWorkload(readyPodMetricExpr, '', podWorkloadExprs[i]),
+                expr: podsForWorkload(readyPodMetricExpr, [], podWorkloadExprs[i]),
                 labels: {
                   workload_type: fixedPodWorkloadTypes[i],
                 },
@@ -743,7 +780,7 @@ local utils = import '../lib/utils.libsonnet';
             ] + [
               {
                 record: 'namespace_workload:kube_pods_ready:sum',
-                expr: podsForWorkload(readyPodMetricExpr, '', customPodWorkloadExpr, true),
+                expr: podsForWorkload(readyPodMetricExpr, [], customPodWorkloadExpr, true),
               },
             ],
           },
@@ -759,22 +796,23 @@ local utils = import '../lib/utils.libsonnet';
                 record: 'namespace_workload:kube_pods_desired:sum',
                 expr: (
                   |||
-                    topk by(%(clusterLabel)s, %(namespaceLabel)s, workload, workload_type)
-                     (1, sum by (%(clusterLabel)s, %(namespaceLabel)s, workload, workload_type) (
+                    topk by(%(groupingDesiredWorkloadType)s)
+                     (1, sum by (%(groupingDesiredWorkloadType)s) (
                        label_replace(label_replace(
-                         topk by(%(clusterLabel)s, %(namespaceLabel)s, %(workloadLabel)s)
+                         topk by(%(groupingDesiredWorkloadLabel)s)
                            (1, (%(workloadMetricQuery)s)),
                          "workload", "$1", "%(workloadLabel)s", "(.+)"),
                        "workload_type", "%(workloadType)s", "", ""))) %(noOwnerExpr)s
                   |||
-                ) % ($._config {
+                ) % (workloadConfig {
                        ownershipCheckMetric: '',
                        ownershipCheckAdditionalSelectors: '',
                      } + metricTuple + {
+                       groupingDesiredWorkloadLabel: workloadBy([metricTuple.workloadLabel], ['pod']),
                        noOwnerExpr: (if self.ownershipCheckMetric == '' then '' else (
                                        |||
-                                         and on (%(clusterLabel)s, %(namespaceLabel)s, workload, workload_type)
-                                         topk by(%(clusterLabel)s, %(namespaceLabel)s, workload, workload_type) (1,
+                                         and on (%(groupingDesiredWorkloadType)s)
+                                         topk by(%(groupingDesiredWorkloadType)s) (1,
                                            label_replace(label_replace(%(ownershipCheckMetric)s{%(kubeStateMetricsSelector)s%(ownershipCheckAdditionalSelectors)s},
                                              "workload", "$1", "%(workloadLabel)s", "(.+)"),
                                            "workload_type", "%(workloadType)s", "", ""))
@@ -818,7 +856,7 @@ local utils = import '../lib/utils.libsonnet';
             rules: [
               {
                 record: 'namespace_workload:kube_pods_phase:sum',
-                expr: podsForWorkload(phasePodMetricExpr(phase), ', phase', customPodWorkloadExpr, true),
+                expr: podsForWorkload(phasePodMetricExpr(phase), ['phase'], customPodWorkloadExpr, true),
                 labels: {
                   phase: phase,
                 },
@@ -826,7 +864,7 @@ local utils = import '../lib/utils.libsonnet';
             ] + [
               {
                 record: 'namespace_workload:kube_pods_phase:sum',
-                expr: podsForWorkload(phasePodMetricExpr(phase), ', phase', podWorkloadExprs[i]),
+                expr: podsForWorkload(phasePodMetricExpr(phase), ['phase'], podWorkloadExprs[i]),
                 labels: {
                   workload_type: fixedPodWorkloadTypes[i],
                   phase: phase,
