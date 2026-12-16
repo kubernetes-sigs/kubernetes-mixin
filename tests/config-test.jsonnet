@@ -16,6 +16,7 @@
 // Generation-level regression tests for configurations the mixin has to keep supporting.
 // Evaluated by `make config-test`, where a failed assertion fails the build.
 
+local allRulesMixin = import '../lib/rules-all.libsonnet';
 local utils = import '../lib/utils.libsonnet';
 local mixin = import '../mixin.libsonnet';
 
@@ -54,6 +55,27 @@ local findAlerts(groups, alert) =
 local findAlert(groups, alert) =
   local matching = findAlerts(groups, alert);
   if std.length(matching) == 0 then error 'no alert named %s' % alert else matching[0];
+
+local extendedWorkloadGroupNames = std.set([
+  'k8s.rules.workload',
+  'k8s.rules.workload.pods_desired',
+  'k8s.rules.workload.pods_phase.pending',
+  'k8s.rules.workload.pods_phase.running',
+  'k8s.rules.workload.pods_phase.succeeded',
+  'k8s.rules.workload.pods_phase.failed',
+  'k8s.rules.workload.pods_phase.unknown',
+]);
+
+local windowsGroupNames = std.set([
+  'windows.node.rules',
+  'windows.pod.rules',
+]);
+
+local namedGroups(groups, names) = [
+  group
+  for group in groups
+  if std.member(names, group.name)
+];
 
 // An empty window list disables the apiserver SLOs. It has to keep emitting no burn rate
 // rules and no alerts, rather than failing generation on the empty list.
@@ -508,5 +530,18 @@ assert std.length(std.findSubstr('sum by (cluster, instance, tenant)', nativeSta
 assert std.length(std.findSubstr('topk by (cluster, instance, operation_type, tenant)', nativeStartup.expr)) == 1;
 assert std.length(std.findSubstr('on(cluster, instance, tenant) group_left(node)', nativeStartup.expr)) == 1;
 assert std.length(std.findSubstr('topk by (cluster, instance, node, tenant)', nativeStartup.expr)) == 1;
+
+// Extended workload recording rules are opt-in, but all groups have to render in the
+// maximal rules profile used by repository validation and tests.
+local defaultExtendedWorkloadGroups = namedGroups(mixin.prometheusRules.groups, extendedWorkloadGroupNames);
+local enabledExtendedWorkloadGroups = namedGroups(allRulesMixin.prometheusRules.groups, extendedWorkloadGroupNames);
+assert defaultExtendedWorkloadGroups == [];
+assert std.set([group.name for group in enabledExtendedWorkloadGroups]) == extendedWorkloadGroupNames;
+
+// Windows recording rules are optional for consumers but are part of the maximal profile.
+local defaultWindowsGroups = namedGroups(mixin.prometheusRules.groups, windowsGroupNames);
+local enabledWindowsGroups = namedGroups(allRulesMixin.prometheusRules.groups, windowsGroupNames);
+assert defaultWindowsGroups == [];
+assert std.set([group.name for group in enabledWindowsGroups]) == windowsGroupNames;
 
 true
