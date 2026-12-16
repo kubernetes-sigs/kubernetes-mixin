@@ -357,6 +357,27 @@ Two settings choose which alerts are generated. Each source has its own independ
 
 At least one must be `true`. The OTel alerts are in the [runbook](runbook.md#opentelemetry-alert-runbooks). Both settings only affect alerts for now; recording rules are unchanged.
 
+If one cluster sends both Prometheus and OTel metrics, for example while migrating, the same problem can fire both alerts. To avoid duplicate notifications, add an Alertmanager inhibition rule so the Prometheus alert is muted while its OTel counterpart fires:
+
+```yaml
+inhibit_rules:
+  - source_matchers: ['alertname="K8sNodeNotReady"']
+    target_matchers: ['alertname="KubeNodeNotReady"']
+    equal: ['k8s_node_name']
+```
+
+`equal` needs the same label names on both alerts. The Prometheus alert has `node`, so copy it to the OTel name with an `alert_relabel_configs` entry in Prometheus:
+
+```yaml
+alerting:
+  alert_relabel_configs:
+    - source_labels: [alertname, node]
+      regex: KubeNodeNotReady;(.+)
+      target_label: k8s_node_name
+```
+
+Repeat this for each pair: `KubeNodeEviction` and `K8sNodeEviction`, `KubeletTooManyPods` and `K8sNodeTooManyPods`, and `KubeNodePressure` with the three OTel `K8sNode...Pressure` alerts.
+
 Currently the OTel alerts are the node condition, eviction and pod limit alerts. They require the `k8s_cluster` receiver, with the cluster name set as the `k8s_cluster_name` label:
 
 ```yaml
