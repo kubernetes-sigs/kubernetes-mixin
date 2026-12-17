@@ -382,16 +382,6 @@ local utils = import '../lib/utils.libsonnet';
               )
             ||| % config,
           },
-          {
-            record: 'node_namespace_pod_container:container_cpu_usage_seconds_total:sum_irate',
-            expr: |||
-              sum by (%(groupingClusterNamespacePodContainer)s) (
-                irate(container_cpu_usage_seconds_total{%(cadvisorSelector)s, image!=""}[5m])
-              ) * on (%(matchingClusterNamespacePod)s) group_left(node) topk by (%(matchingClusterNamespacePod)s) (
-                1, max by(%(groupingClusterNamespacePodNode)s) (kube_pod_info{node!=""})
-              )
-            ||| % config,
-          },
         ],
       },
       {
