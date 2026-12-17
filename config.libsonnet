@@ -190,5 +190,8 @@
       // Resource overcommit alerts apply these groups only when `showMultiCluster` is enabled.
       alertingRules: [],
     },
+
+    // Whether to include additional Workload recording rules to aid in higher level aggregations.
+    includeExtendedWorkloadRecordingRules: false,
   },
 }

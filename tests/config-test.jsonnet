@@ -16,6 +16,7 @@
 // Generation-level regression tests for configurations the mixin has to keep supporting.
 // Evaluated by `make config-test`, where a failed assertion fails the build.
 
+local allRulesMixin = import '../lib/rules-all.libsonnet';
 local utils = import '../lib/utils.libsonnet';
 local mixin = import '../mixin.libsonnet';
 
@@ -54,6 +55,27 @@ local findAlerts(groups, alert) =
 local findAlert(groups, alert) =
   local matching = findAlerts(groups, alert);
   if std.length(matching) == 0 then error 'no alert named %s' % alert else matching[0];
+
+local extendedWorkloadGroupNames = std.set([
+  'k8s.rules.workload',
+  'k8s.rules.workload.pods_desired',
+  'k8s.rules.workload.pods_phase.pending',
+  'k8s.rules.workload.pods_phase.running',
+  'k8s.rules.workload.pods_phase.succeeded',
+  'k8s.rules.workload.pods_phase.failed',
+  'k8s.rules.workload.pods_phase.unknown',
+]);
+
+local windowsGroupNames = std.set([
+  'windows.node.rules',
+  'windows.pod.rules',
+]);
+
+local namedGroups(groups, names) = [
+  group
+  for group in groups
+  if std.member(names, group.name)
+];
 
 // An empty window list disables the apiserver SLOs. It has to keep emitting no burn rate
 // rules and no alerts, rather than failing generation on the empty list.
@@ -508,5 +530,115 @@ assert std.length(std.findSubstr('sum by (cluster, instance, tenant)', nativeSta
 assert std.length(std.findSubstr('topk by (cluster, instance, tenant)', nativeStartup.expr)) == 1;
 assert std.length(std.findSubstr('on(cluster, instance, tenant) group_left(node)', nativeStartup.expr)) == 1;
 assert std.length(std.findSubstr('topk by (cluster, instance, node, tenant)', nativeStartup.expr)) == 1;
+
+// Extended workload recording rules are opt-in, but all groups have to render in the
+// maximal rules profile used by repository validation and tests.
+local defaultExtendedWorkloadGroups = namedGroups(mixin.prometheusRules.groups, extendedWorkloadGroupNames);
+local enabledExtendedWorkloadGroups = namedGroups(allRulesMixin.prometheusRules.groups, extendedWorkloadGroupNames);
+assert defaultExtendedWorkloadGroups == [];
+assert std.set([group.name for group in enabledExtendedWorkloadGroups]) == extendedWorkloadGroupNames;
+
+// Windows recording rules are optional for consumers but are part of the maximal profile.
+local defaultWindowsGroups = namedGroups(mixin.prometheusRules.groups, windowsGroupNames);
+local enabledWindowsGroups = namedGroups(allRulesMixin.prometheusRules.groups, windowsGroupNames);
+assert defaultWindowsGroups == [];
+assert std.set([group.name for group in enabledWindowsGroups]) == windowsGroupNames;
+
+// Extended workload recording rules retain additional grouping labels in the same by(), on() and
+// topk by() clauses as the other application rules, and never copy them into group_left() payloads.
+local extendedGrouping = allRulesMixin {
+  _config+:: {
+    additionalGrouping+: {
+      recordingRules: ['tenant', 'namespace', 'tenant'],
+    },
+  },
+};
+local extendedRulesOf(mixin) = [
+  rule
+  for group in namedGroups(mixin.prometheusRules.groups, extendedWorkloadGroupNames)
+  for rule in group.rules
+];
+local extendedWorkloadRule(mixin, record, workloadType) = [
+  rule
+  for rule in extendedRulesOf(mixin)
+  if rule.record == record && std.get(std.get(rule, 'labels', {}), 'workload_type', '') == workloadType
+][0];
+local countIn(rule, text) = std.length(std.findSubstr(text, rule.expr));
+
+assert std.length(extendedRulesOf(extendedGrouping)) == std.length(extendedRulesOf(allRulesMixin));
+assert std.all([countIn(rule, 'tenant') > 0 for rule in extendedRulesOf(extendedGrouping)]);
+assert std.all([countIn(rule, 'tenant, tenant') == 0 for rule in extendedRulesOf(extendedGrouping)]);
+assert std.all([countIn(rule, 'namespace, namespace') == 0 for rule in extendedRulesOf(extendedGrouping)]);
+// The payload of group_left() is supplied by the right-hand side, so the label is never added to it.
+local groupLeftPayloads(expr) = [std.split(part, ')')[0] for part in std.split(expr, 'group_left')[1:]];
+local extendedPayloads = [
+  payload
+  for rule in extendedRulesOf(extendedGrouping)
+  for payload in groupLeftPayloads(rule.expr)
+];
+assert std.length(extendedPayloads) > 0;
+assert std.all([std.length(std.findSubstr('tenant', payload)) == 0 for payload in extendedPayloads]);
+
+local groupedDeployment = extendedWorkloadRule(extendedGrouping, 'namespace_workload:kube_pod_owner:derived', 'deployment');
+assert countIn(groupedDeployment, 'max by (cluster, namespace, workload, workload_is_controller, tenant) (') == 1;
+assert countIn(groupedDeployment, 'on (cluster, namespace, replicaset, owner_is_controller, tenant) group_left (owner_name)') == 1;
+assert countIn(groupedDeployment, 'topk by (cluster, namespace, replicaset, owner_is_controller, tenant)') == 1;
+assert countIn(groupedDeployment, 'max by (cluster, namespace, replicaset, owner_name, owner_is_controller, tenant)') == 1;
+
+// A filtering join does not carry owner payload and so matches on the identity labels only.
+local groupedBareJob = extendedWorkloadRule(extendedGrouping, 'namespace_workload:kube_pod_owner:derived', 'job');
+assert countIn(groupedBareJob, 'on (cluster, namespace, job_name, tenant) group_left ()') == 1;
+assert countIn(groupedBareJob, 'unless on (cluster, namespace, job_name, tenant)') == 1;
+
+local groupedReady = extendedWorkloadRule(extendedGrouping, 'namespace_workload:kube_pods_ready:sum', 'statefulset');
+assert countIn(groupedReady, 'sum by (cluster, namespace, workload, workload_is_controller, tenant)') == 1;
+assert countIn(groupedReady, 'on (cluster, namespace, pod, tenant) group_left (workload, workload_is_controller)') == 1;
+assert countIn(groupedReady, 'topk by (cluster, namespace, pod, tenant)') == 1;
+
+local groupedPhase = [
+  rule
+  for rule in extendedRulesOf(extendedGrouping)
+  if rule.record == 'namespace_workload:kube_pods_phase:sum' && !('workload_type' in rule.labels)
+][0];
+assert countIn(groupedPhase, 'sum by (cluster, namespace, workload, workload_is_controller, workload_type, phase, tenant)') == 1;
+assert countIn(groupedPhase, 'max by (cluster, namespace, pod, phase, tenant)') == 1;
+assert countIn(groupedPhase, 'on (cluster, namespace, pod, tenant) group_left (workload, workload_is_controller, workload_type)') == 1;
+
+local groupedDesired = extendedWorkloadRule(extendedGrouping, 'namespace_workload:kube_pods_desired:sum', 'replicaset');
+assert countIn(groupedDesired, 'topk by(cluster, namespace, workload, workload_type, tenant)') == 2;
+assert countIn(groupedDesired, 'sum by (cluster, namespace, workload, workload_type, tenant)') == 1;
+assert countIn(groupedDesired, 'topk by(cluster, namespace, replicaset, tenant)') == 1;
+assert countIn(groupedDesired, 'and on (cluster, namespace, workload, workload_type, tenant)') == 1;
+
+// Replicaset, job and workload spec metrics have no pod label, so a configured pod label is only
+// added to the clauses over pod metrics. Render the application rules alone, because the
+// kube-scheduler rules drop the pod label with a `without` aggregation.
+local podGrouping = (
+  (import '../config.libsonnet') +
+  (import '../rules/apps.libsonnet')
+) {
+  _config+:: {
+    includeExtendedWorkloadRecordingRules: true,
+    additionalGrouping+: {
+      recordingRules: ['pod'],
+    },
+  },
+};
+local podGroupedDesired = extendedWorkloadRule(podGrouping, 'namespace_workload:kube_pods_desired:sum', 'replicaset');
+assert countIn(podGroupedDesired, 'pod') == 0;
+local podGroupedDeployment = extendedWorkloadRule(podGrouping, 'namespace_workload:kube_pod_owner:derived', 'deployment');
+assert countIn(podGroupedDeployment, 'on (cluster, namespace, replicaset, owner_is_controller) group_left (owner_name)') == 1;
+assert countIn(podGroupedDeployment, 'max by (cluster, namespace, replicaset, owner_name, owner_is_controller) (') == 1;
+assert countIn(podGroupedDeployment, 'max by (cluster, namespace, pod, replicaset, owner_is_controller) (') == 1;
+
+// Configurations that only the default profile renders keep the labels the extended rules reject.
+local ownerLabelGrouping = mixin {
+  _config+:: {
+    additionalGrouping+: {
+      recordingRules: ['owner_kind', 'owner_name'],
+    },
+  },
+};
+assert std.length(ownerLabelGrouping.prometheusRules.groups) > 0;
 
 true

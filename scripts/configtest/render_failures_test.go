@@ -85,6 +85,9 @@ const alertSelectors = `kubeStateMetricsSelector: 'job="kube-state-metrics"',
 // noAPIWindows disables the API server SLOs, so KubeAPIErrorBudgetBurn is not rendered.
 const noAPIWindows = "SLOs+: { apiserver+: { windows: [] } },"
 
+// extendedWorkload renders the opt-in extended workload recording rules.
+const extendedWorkload = "includeExtendedWorkloadRecordingRules: true,"
+
 // nativeHistograms renders the native histogram variants of the histogram expressions.
 const nativeHistograms = "nativeHistograms: true,"
 
@@ -207,6 +210,11 @@ func cases() []testCase {
 	add("appsRules", appsRules, "workload", recordingPreserved+"application recording rules: workload")
 	add("appsRules", appsRules, "replicaset", recordingPreserved+"application recording rules: replicaset")
 	add("appsRules", appsRules, "job_name", recordingPreserved+"application recording rules: job_name")
+	// The extended workload rules also derive, join on or read owner labels that pod status metrics lack,
+	// so enabling them rejects these labels as well.
+	for _, label := range []string{"owner_is_controller", "owner_kind", "owner_name", "workload_is_controller"} {
+		add("appsRulesExtendedWorkload", appsRules.withConfig(extendedWorkload), label, recordingPreserved+"application recording rules: "+label)
+	}
 	add("apiserverAvailabilityRules", apiserverAvailabilityRules, "verb", recordingPreserved+"kube-apiserver availability recording rules: verb")
 	add("nodeRules", nodeRules, "cpu", recordingPreserved+"node recording rules: cpu")
 	add("kubeletRules", kubeletRules, "le", recordingPreserved+"kubelet recording rules: le")

@@ -13,9 +13,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-local mixin =
-  (import '../mixin.libsonnet') +
-  (import '../rules/windows.libsonnet');
+// The maximal rules profile also renders the opt-in rule groups, so promtool validates them too.
+local mixin = import '../lib/rules-all.libsonnet';
 
 local configured = mixin {
   _config+:: {
