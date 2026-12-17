@@ -9,6 +9,15 @@
         }
       },
       "version": "main"
+    },
+    {
+      "source": {
+        "git": {
+          "remote": "https://github.com/grafana/tsqtsq.git",
+          "subdir": "jsonnet"
+        }
+      },
+      "version": "62cc7737c9202fdd2be2010125d94f723d5379e3"
     }
   ],
   "legacyImports": false

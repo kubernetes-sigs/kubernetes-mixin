@@ -27,9 +27,6 @@ local utils = import '../lib/utils.libsonnet';
 
     kubeletCertExpirationWarningSeconds: 7 * 24 * 3600,
     kubeletCertExpirationCriticalSeconds: 1 * 24 * 3600,
-
-    // Evictions per second that will trigger an alert. The default value will trigger on any evictions.
-    KubeNodeEvictionRateThreshold: 0.0,
   },
 
   prometheusAlerts+:: {

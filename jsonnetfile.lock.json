@@ -24,6 +24,16 @@
     {
       "source": {
         "git": {
+          "remote": "https://github.com/grafana/tsqtsq.git",
+          "subdir": "jsonnet"
+        }
+      },
+      "version": "62cc7737c9202fdd2be2010125d94f723d5379e3",
+      "sum": "hKbRhkLYa00gizNaFqdc6ZeK3A6l3rCxTTJEeVi9o38="
+    },
+    {
+      "source": {
+        "git": {
           "remote": "https://github.com/jsonnet-libs/docsonnet.git",
           "subdir": "doc-util"
         }

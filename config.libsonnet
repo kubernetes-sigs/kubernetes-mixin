@@ -167,6 +167,18 @@
     // instead of classic _bucket-based ones.
     nativeHistograms: false,
 
+    // Evictions per second that will trigger an alert. The default value will trigger on any evictions.
+    KubeNodeEvictionRateThreshold: 0.0,
+
+    queryTypes: {
+      prometheus: {
+        enabled: true,
+      },
+      otel: {
+        enabled: false,
+      },
+    },
+
     // Additional grouping instructions for `by` and `on` expressions.
     additionalGrouping: {
       // Additional groups for existing `by` and `on` expressions in recordingRules.

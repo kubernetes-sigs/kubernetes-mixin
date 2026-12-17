@@ -71,8 +71,9 @@ func (f fixture) snippet(label any, extraConfig string) (string, error) {
 }
 
 const (
-	rulesOutput  = "prometheusRules"
-	alertsOutput = "prometheusAlerts"
+	rulesOutput      = "prometheusRules"
+	alertsOutput     = "prometheusAlerts"
+	otelAlertsOutput = "otel.prometheusAlerts"
 )
 
 // alertSelectors are the selectors the alert modules require, so a module renders on its own.
@@ -114,6 +115,12 @@ var (
 	resourceAlerts = isolatedAlerts("alerts/resource_alerts.libsonnet")
 	storageAlerts  = isolatedAlerts("alerts/storage_alerts.libsonnet")
 	systemAlerts   = isolatedAlerts("alerts/system_alerts.libsonnet")
+
+	otelKubeletAlerts = fixture{
+		imports:  []string{"config.libsonnet", "alerts/otel/kubelet.libsonnet"},
+		alerting: true,
+		output:   otelAlertsOutput,
+	}
 )
 
 func isolatedRules(module string) fixture {
@@ -228,6 +235,11 @@ func cases() []testCase {
 	add("systemAlerts", systemAlerts, "git_version", alertingPreserved+"system alerting rules: git_version")
 	add("apiserverAlerts", apiserverAlert, "le", alertingPreserved+"kube-apiserver alerting rules: le")
 	add("kubeletAlerts", kubeletAlerts, "node", alertingPreserved+"kubelet alerting rules: node")
+	// The OTel alerts group by their own labels, so those cannot be preserved either.
+	for _, label := range []string{"k8s_cluster_name", "k8s_node_name", "k8s_namespace_name", "k8s_pod_name"} {
+		add("otelKubeletAlerts", otelKubeletAlerts, label, alertingPreserved+"otel kubelet alerting rules: "+label)
+	}
+	add("fullAlertingOtelOnly", fullAlerting.withConfig("queryTypes+: { prometheus+: { enabled: false }, otel+: { enabled: true } },"), "tenant-id", alertingConfig+" contains an invalid Prometheus label name:")
 	// The overcommit and burn-rate checks do not depend on showMultiCluster or the SLO windows.
 	add("resourceAlerts", resourceAlerts, "pod", alertingPreserved+"kubernetes-resources alerting rules: pod")
 	add("resourceAlertsMultiCluster", resourceAlerts.withConfig("showMultiCluster: true,"), "pod", alertingPreserved+"kubernetes-resources alerting rules: pod")

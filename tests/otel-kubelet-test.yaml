@@ -1,0 +1,223 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+rule_files:
+- ../tmp/otel-alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    name: node pressure alerts fire per condition and an Unknown memory condition does not
+    input_series:
+      - series: 'k8s_node_condition_disk_pressure{host_name="gke-otel-receivers-on-default-pool-v2-03ad09ad-f8mp",k8s_cluster_name="otel-receivers-only",k8s_node_name="gke-otel-receivers-on-default-pool-v2-03ad09ad-f8mp"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'k8s_node_condition_pid_pressure{host_name="gke-otel-receivers-on-default-pool-v2-03ad09ad-k2wq",k8s_cluster_name="otel-receivers-only",k8s_node_name="gke-otel-receivers-on-default-pool-v2-03ad09ad-k2wq"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'k8s_node_condition_memory_pressure{host_name="gke-otel-receivers-on-default-pool-v2-03ad09ad-p7dx",k8s_cluster_name="otel-receivers-only",k8s_node_name="gke-otel-receivers-on-default-pool-v2-03ad09ad-p7dx"}'
+        values: '0 0 0 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: K8sNodeDiskPressure
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: K8sNodeDiskPressure
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              k8s_cluster_name: otel-receivers-only
+              k8s_node_name: gke-otel-receivers-on-default-pool-v2-03ad09ad-f8mp
+            exp_annotations:
+              summary: 'Node has an active DiskPressure Condition.'
+              description: 'gke-otel-receivers-on-default-pool-v2-03ad09ad-f8mp has an active DiskPressure Condition. Available disk space or inodes have fallen below the eviction threshold; the kubelet will garbage collect images and may start evicting pods.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodediskpressure'
+      - eval_time: 15m
+        alertname: K8sNodePIDPressure
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              k8s_cluster_name: otel-receivers-only
+              k8s_node_name: gke-otel-receivers-on-default-pool-v2-03ad09ad-k2wq
+            exp_annotations:
+              summary: 'Node has an active PIDPressure Condition.'
+              description: 'gke-otel-receivers-on-default-pool-v2-03ad09ad-k2wq has an active PIDPressure Condition. The number of processes on the node is approaching the limit and the kubelet may start evicting pods.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodepidpressure'
+      - eval_time: 15m
+        alertname: K8sNodeMemoryPressure
+        exp_alerts: []
+
+  - interval: 1m
+    name: node pressure alerts dedupe duplicate scrapes and ignore a healthy node
+    input_series:
+      - series: 'k8s_node_condition_disk_pressure{host_name="collector-a",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-duplicate-scrape"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'k8s_node_condition_disk_pressure{host_name="collector-b",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-duplicate-scrape"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'k8s_node_condition_memory_pressure{host_name="collector-a",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-all-conditions"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'k8s_node_condition_disk_pressure{host_name="collector-a",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-all-conditions"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'k8s_node_condition_pid_pressure{host_name="collector-a",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-all-conditions"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'k8s_node_condition_memory_pressure{host_name="collector-a",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-healthy"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+      - series: 'k8s_node_condition_disk_pressure{host_name="collector-a",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-healthy"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+      - series: 'k8s_node_condition_pid_pressure{host_name="collector-a",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-healthy"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: K8sNodeDiskPressure
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              k8s_cluster_name: otel-receivers-only
+              k8s_node_name: node-all-conditions
+            exp_annotations:
+              summary: 'Node has an active DiskPressure Condition.'
+              description: 'node-all-conditions has an active DiskPressure Condition. Available disk space or inodes have fallen below the eviction threshold; the kubelet will garbage collect images and may start evicting pods.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodediskpressure'
+          - exp_labels:
+              severity: info
+              k8s_cluster_name: otel-receivers-only
+              k8s_node_name: node-duplicate-scrape
+            exp_annotations:
+              summary: 'Node has an active DiskPressure Condition.'
+              description: 'node-duplicate-scrape has an active DiskPressure Condition. Available disk space or inodes have fallen below the eviction threshold; the kubelet will garbage collect images and may start evicting pods.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodediskpressure'
+      - eval_time: 15m
+        alertname: K8sNodeMemoryPressure
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              k8s_cluster_name: otel-receivers-only
+              k8s_node_name: node-all-conditions
+            exp_annotations:
+              summary: 'Node has an active MemoryPressure Condition.'
+              description: 'node-all-conditions has an active MemoryPressure Condition. Available memory has fallen below the eviction threshold and the kubelet may start evicting pods.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodememorypressure'
+      - eval_time: 15m
+        alertname: K8sNodePIDPressure
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              k8s_cluster_name: otel-receivers-only
+              k8s_node_name: node-all-conditions
+            exp_annotations:
+              summary: 'Node has an active PIDPressure Condition.'
+              description: 'node-all-conditions has an active PIDPressure Condition. The number of processes on the node is approaching the limit and the kubelet may start evicting pods.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodepidpressure'
+
+  - interval: 1m
+    name: K8sNodeNotReady fires on both a False and an Unknown Ready condition but not True
+    input_series:
+      - series: 'k8s_node_condition_ready{host_name="collector-a",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-not-ready"}'
+        values: '1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+      - series: 'k8s_node_condition_ready{host_name="collector-b",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-not-ready"}'
+        values: '1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0'
+      - series: 'k8s_node_condition_ready{host_name="collector-a",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-unknown"}'
+        values: '1 1 1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1'
+      - series: 'k8s_node_condition_ready{host_name="collector-a",k8s_cluster_name="otel-receivers-only",k8s_node_name="node-ready"}'
+        values: '1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 17m
+        alertname: K8sNodeNotReady
+        exp_alerts: []
+      - eval_time: 19m
+        alertname: K8sNodeNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              k8s_cluster_name: otel-receivers-only
+              k8s_node_name: node-not-ready
+            exp_annotations:
+              summary: 'Node is not ready.'
+              description: 'node-not-ready has been unready for more than 15 minutes.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodenotready'
+          - exp_labels:
+              severity: warning
+              k8s_cluster_name: otel-receivers-only
+              k8s_node_name: node-unknown
+            exp_annotations:
+              summary: 'Node is not ready.'
+              description: 'node-unknown has been unready for more than 15 minutes.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodenotready'
+
+  - interval: 1m
+    name: a node at its pod limit fires counting a Pending pod, a duplicate scrape and a finished pod are not counted, and a node limited to one pod is ignored
+    input_series:
+      - series: 'k8s_node_allocatable_pods{k8s_cluster_name="c1",k8s_node_name="node-full"}'
+        values: '2x19'
+      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="a",k8s_node_name="node-full"}'
+        values: '2x19'
+      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="b",k8s_node_name="node-full"}'
+        values: '1x19'
+      - series: 'k8s_node_allocatable_pods{k8s_cluster_name="c1",k8s_node_name="node-nearly"}'
+        values: '4x19'
+      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="c",k8s_node_name="node-nearly"}'
+        values: '2x19'
+      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="c",k8s_node_name="node-nearly",service_instance_id="duplicate"}'
+        values: '2x19'
+      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="d",k8s_node_name="node-nearly"}'
+        values: '2x19'
+      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="e",k8s_node_name="node-nearly"}'
+        values: '2x19'
+      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="g",k8s_node_name="node-nearly"}'
+        values: '3x19'
+      - series: 'k8s_node_allocatable_pods{k8s_cluster_name="c1",k8s_node_name="node-zero"}'
+        values: '1x19'
+      - series: 'k8s_pod_phase{k8s_cluster_name="c1",k8s_namespace_name="default",k8s_pod_name="f",k8s_node_name="node-zero"}'
+        values: '2x19'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: K8sNodeTooManyPods
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: K8sNodeTooManyPods
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              k8s_cluster_name: c1
+              k8s_node_name: node-full
+            exp_annotations:
+              summary: 'Node is close to its pod limit.'
+              description: 'Node node-full is running 100% of its pod limit.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodetoomanypods'
+
+  - interval: 1m
+    name: a newly evicted pod fires, an already evicted pod does not, and the alert clears after 15 minutes
+    input_series:
+      - series: 'k8s_pod_status_reason{k8s_cluster_name="alloy-otel-engine",k8s_namespace_name="default",k8s_pod_name="old",k8s_node_name="node-1"}'
+        values: '1x50'
+      - series: 'k8s_pod_status_reason{k8s_cluster_name="alloy-otel-engine",k8s_namespace_name="default",k8s_pod_name="new",k8s_node_name="node-1"}'
+        values: '_x20 1x30'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: K8sNodeEviction
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: K8sNodeEviction
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              k8s_cluster_name: alloy-otel-engine
+              k8s_node_name: node-1
+            exp_annotations:
+              summary: 'Node is evicting pods.'
+              description: 'Node node-1 has evicted 1 pod(s) in the last 15 minutes.'
+              runbook_url: 'https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-k8snodeeviction'
+      - eval_time: 40m
+        alertname: K8sNodeEviction
+        exp_alerts: []

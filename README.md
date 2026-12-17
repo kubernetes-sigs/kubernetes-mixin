@@ -278,7 +278,7 @@ Kubernetes-mixin can support dashboards across multiple clusters. You need eithe
 
 ## Additional grouping
 
-`additionalGrouping` retains extra dimensions, such as a tenant, in the recording and alerting rules. It works with or without `showMultiCluster`. Configure the labels separately for the two kinds of rules:
+`additionalGrouping` retains extra dimensions, such as a tenant, in the recording and alerting rules. It works with or without `showMultiCluster`. `additionalGrouping.alertingRules` also applies to the OTel alerts. Configure the labels separately for the two kinds of rules:
 
 ```jsonnet
     additionalGrouping+: {
@@ -307,7 +307,7 @@ These settings extend only expressions that already surface labels through group
 
 When a grouping-aware rule is known to consume, overwrite, or otherwise be unable to preserve a configured label, rendering fails instead of silently omitting that label. Rendering also fails when a configured label would be removed by a `without` aggregation, and labels used by recording-backed alerts must be configured in both lists.
 
-Each rule module validates the labels for its own rules, so the full mixin accepts only labels that every included module can preserve, while a module that is imported on its own checks only its own rules. These checks apply regardless of `showMultiCluster`, `nativeHistograms` and the API server SLO windows, so switching any of these settings never makes a rendering configuration fail.
+Each rule module validates the labels for its own rules, so the full mixin accepts only labels that every module included by `queryTypes.prometheus.enabled` and `queryTypes.otel.enabled` can preserve, while a module that is imported on its own checks only its own rules. These checks apply regardless of `showMultiCluster`, `nativeHistograms` and the API server SLO windows, so switching any of these settings never makes a rendering configuration fail.
 
 ### Limitations
 
@@ -329,6 +329,77 @@ Set these Prometheus scrape options to keep full rule, alert, and dashboard cove
     // Opt-in to Prometheus native histogram queries (requires Prometheus v3.8.0+).
     nativeHistograms: true,
 ```
+
+## OpenTelemetry
+
+Two settings choose which alerts are generated. Each source has its own independent set of alerts, so a cluster only fires the alerts whose metrics it has.
+
+```jsonnet
+    queryTypes: {
+      prometheus: { enabled: true },
+      otel: { enabled: false },
+    },
+```
+
+| Fleet                     | `queryTypes.prometheus.enabled` | `queryTypes.otel.enabled` |
+|---------------------------|---------------------------------|---------------------------|
+| Prometheus only (default) | `true`                          | `false`                   |
+| OTel only                 | `false`                         | `true`                    |
+| Mixed                     | `true`                          | `true`                    |
+
+At least one must be `true`. The OTel alerts are in the [runbook](runbook.md#opentelemetry-alert-runbooks). Both settings only affect alerts for now; recording rules are unchanged.
+
+If one cluster sends both Prometheus and OTel metrics, for example while migrating, the same problem can fire both alerts. To avoid duplicate notifications, add an Alertmanager inhibition rule so the Prometheus alert is muted while its OTel counterpart fires:
+
+```yaml
+inhibit_rules:
+  - source_matchers: ['alertname="K8sNodeNotReady"']
+    target_matchers: ['alertname="KubeNodeNotReady"']
+    equal: ['k8s_node_name']
+```
+
+`equal` needs the same label names on both alerts. The Prometheus alert has `node`, so copy it to the OTel name with an `alert_relabel_configs` entry in Prometheus:
+
+```yaml
+alerting:
+  alert_relabel_configs:
+    - source_labels: [alertname, node]
+      regex: KubeNodeNotReady;(.+)
+      target_label: k8s_node_name
+```
+
+Repeat this for each pair: `KubeNodeEviction` and `K8sNodeEviction`, `KubeletTooManyPods` and `K8sNodeTooManyPods`, and `KubeNodePressure` with the three OTel `K8sNode...Pressure` alerts.
+
+Currently the OTel alerts are the node condition, eviction and pod limit alerts. They require the `k8s_cluster` receiver, with the cluster name set as the `k8s_cluster_name` label:
+
+```yaml
+k8s_cluster:
+  node_conditions_to_report: [Ready, MemoryPressure, DiskPressure, PIDPressure]
+  allocatable_types_to_report: [pods]
+  metrics:
+    k8s.pod.status_reason:
+      enabled: true
+```
+
+Without these settings the affected alerts have no data and never fire: the default is `[Ready]` for node conditions and `[]` for allocatable types, and `k8s.pod.status_reason` is disabled by default.
+
+### Design decisions
+
+These guide the merge of [grafana/kubernetes-mixin-otel](https://github.com/grafana/kubernetes-mixin-otel) into this mixin.
+
+- Where data has to be translated, Prometheus is translated to OTel names and labels, not the other way around.
+- Alerting and recording rules have one independent set per source. They are never translated between sources, and a mixed fleet gets both sets.
+- Dashboards are one set. Their queries translate Prometheus metrics and labels to the OTel ones at query time, so a mixed fleet works in the same dashboards. Panels with no OTel data are hidden when only OTel is enabled.
+- OTel code lives in `otel/` subfolders.
+
+### Roadmap
+
+The merge is built on the `mixin-v2-otel` branch in small PRs, in this order:
+
+1. Kubelet alerts
+2. Resource alerts
+3. Dashboards, one group at a time: pod, namespace and cluster, network, persistent volumes
+4. Docs and CI
 
 ## Customising the mixin
 

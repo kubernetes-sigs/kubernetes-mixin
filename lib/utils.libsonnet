@@ -144,6 +144,7 @@ local requireAlertGroupingInRecordingRules(labels, recordingLabels, context) =
     {
       labels: labels,
       by(queryLabels, excluded=[]):: groupingLabels(queryLabels, withoutLabels(labels, excluded)),
+      arrayBy(queryLabels, excluded=[]):: unique(queryLabels + withoutLabels(labels, excluded)),
       // Checks that the labels, minus the inherentlyRecordedLabels, which the alert does not read from
       // recording rules, are also configured for the recording rules that back the alert.
       requireRecorded(inherentlyRecordedLabels, alertContext)::
