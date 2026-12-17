@@ -1,0 +1,12 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+fullnameOverride: kps
+kubeScheduler:
+  serviceMonitor:
+    resource:
+      enabled: true
+grafana:
+  grafana.ini:
+    auth.anonymous:
+      enabled: true
+      org_role: Admin

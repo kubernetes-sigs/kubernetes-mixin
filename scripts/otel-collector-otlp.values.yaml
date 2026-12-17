@@ -1,0 +1,33 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+
+# Layered over otel-collector-deployment.values.yaml by `make dev-otlp`: the same
+# scrapes, sent to Prometheus's OTLP receiver instead of its remote-write one, so
+# the transport is the only difference between the two environments.
+config:
+  processors:
+    # OTLP has no external labels. Instead, cluster goes on each point, which
+    # Prometheus turns into a label, and on the resource, for target_info.
+    attributes/cluster:
+      actions:
+        - key: cluster
+          value: kubernetes-mixin
+          action: upsert
+    resource/cluster:
+      attributes:
+        - key: cluster
+          value: kubernetes-mixin
+          action: upsert
+
+  exporters:
+    # Helm removes keys set to null.
+    prometheusremotewrite: null
+    otlphttp:
+      # The exporter appends /v1/metrics.
+      endpoint: http://lgtm:9090/api/v1/otlp
+
+  service:
+    pipelines:
+      metrics:
+        processors: [attributes/cluster, resource/cluster, batch]
+        exporters: [prometheus, otlphttp]

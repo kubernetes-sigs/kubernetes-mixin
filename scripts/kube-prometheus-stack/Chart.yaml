@@ -1,0 +1,9 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v2
+name: kubernetes-mixin-dev
+version: 0.1.0
+dependencies:
+  - name: kube-prometheus-stack
+    version: 94.4.2
+    repository: https://prometheus-community.github.io/helm-charts
