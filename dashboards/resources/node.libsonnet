@@ -389,6 +389,18 @@ local timeSeries = g.panel.timeSeries;
           )
           + fieldOverride.byName.withProperty('custom.fillOpacity', 0),
         ]),
+
+        tsPanel.new('NUMA Allocation Miss Rate')
+        + tsPanel.standardOptions.withUnit('ops')
+        + tsPanel.panelOptions.withDescription('Page allocations per second that the kernel served from a NUMA node other than the preferred one (numa_miss). Requires node-exporter to export numa_miss via --collector.vmstat.fields, and a `node` label with the Kubernetes node name on node-exporter series.')
+        + tsPanel.fieldConfig.defaults.custom.withSpanNulls(false)
+        + tsPanel.queryOptions.withTargets([
+          prometheus.new(
+            '${datasource}',
+            queries.numaMissRate($._config),
+          )
+          + prometheus.withLegendFormat('{{node}}'),
+        ]),
       ];
 
       g.dashboard.new('%(dashboardNamePrefix)sCompute Resources / Node (Pods)' % $._config.grafanaK8s)

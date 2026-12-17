@@ -87,4 +87,8 @@
 
   memoryCompactionDaemonWakeRate(config)::
     'sum(rate(node_vmstat_compact_daemon_wake{%(clusterLabel)s="$cluster", %(nodeExporterSelector)s, node=~"$node"}[%(grafanaIntervalVar)s]))' % config,
+
+  // NUMA Allocation Queries
+  numaMissRate(config)::
+    'max by (node) (rate(node_vmstat_numa_miss{%(clusterLabel)s="$cluster", %(nodeExporterSelector)s, node=~"$node", node!=""}[%(grafanaIntervalVar)s]))' % config,
 }
