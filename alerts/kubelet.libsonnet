@@ -46,9 +46,6 @@ local utils = import '../lib/utils.libsonnet';
       groupingClusterInstanceNode: grouping.by([$._config.clusterLabel, 'instance', 'node'], ['eviction_signal', 'operation_type']),
       groupingClusterEvictionSignalInstance: grouping.by([$._config.clusterLabel, 'eviction_signal', 'instance']),
       groupingClusterInstanceLe: grouping.by([$._config.clusterLabel, 'instance', 'le']),
-      groupingClusterInstanceLeOperationType: grouping.by([$._config.clusterLabel, 'instance', 'le', 'operation_type']),
-      // The native histogram counterpart of groupingClusterInstanceLeOperationType, without `le`.
-      groupingClusterInstanceOperationType: grouping.by([$._config.clusterLabel, 'instance', 'operation_type']),
       groupingCluster: grouping.by([$._config.clusterLabel]),
     },
 
@@ -205,9 +202,9 @@ local utils = import '../lib/utils.libsonnet';
             expr: (if $._config.nativeHistograms then |||
                      histogram_quantile(0.99,
                        sum by (%(groupingClusterInstance)s) (
-                         rate(kubelet_pod_worker_duration_seconds{%(kubeletSelector)s}[5m])
-                         and topk by (%(groupingClusterInstanceOperationType)s) (1,
-                           histogram_count(rate(kubelet_pod_worker_duration_seconds{%(kubeletSelector)s}[5m]))
+                         rate(kubelet_pod_start_sli_duration_seconds{%(kubeletSelector)s}[5m])
+                         and topk by (%(groupingClusterInstance)s) (1,
+                           histogram_count(rate(kubelet_pod_start_sli_duration_seconds{%(kubeletSelector)s}[5m]))
                          )
                        )
                      )
@@ -219,8 +216,8 @@ local utils = import '../lib/utils.libsonnet';
                    ||| else |||
                      histogram_quantile(0.99,
                        sum by (%(groupingClusterInstanceLe)s) (
-                         topk by (%(groupingClusterInstanceLeOperationType)s) (1,
-                           rate(kubelet_pod_worker_duration_seconds_bucket{%(kubeletSelector)s}[5m])
+                         topk by (%(groupingClusterInstanceLe)s) (1,
+                           rate(kubelet_pod_start_sli_duration_seconds_bucket{%(kubeletSelector)s}[5m])
                          )
                        )
                      )

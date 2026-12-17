@@ -169,8 +169,21 @@ local utils = import '../lib/utils.libsonnet';
           },
           {
             alert: 'KubeAPITerminatedRequests',
+            // APF and max-inflight record dropped 429s in both counters. Keep
+            // non-429 terminations in the denominator for timeout paths that
+            // may not have reached the request_total instrumentation yet.
             expr: |||
-              sum by(%(groupingCluster)s) (rate(apiserver_request_terminations_total{%(kubeApiserverSelector)s}[10m])) / ( sum by(%(groupingCluster)s) (rate(apiserver_request_total{%(kubeApiserverSelector)s}[10m])) + sum by(%(groupingCluster)s) (rate(apiserver_request_terminations_total{%(kubeApiserverSelector)s}[10m])) ) > 0.20
+              sum by(%(groupingCluster)s) (rate(apiserver_request_terminations_total{%(kubeApiserverSelector)s}[10m]))
+              /
+              (
+                sum by(%(groupingCluster)s) (rate(apiserver_request_total{%(kubeApiserverSelector)s}[10m]))
+                +
+                (
+                  sum by(%(groupingCluster)s) (rate(apiserver_request_terminations_total{%(kubeApiserverSelector)s,code!="429"}[10m]))
+                  or on(%(groupingCluster)s)
+                  0 * sum by(%(groupingCluster)s) (rate(apiserver_request_total{%(kubeApiserverSelector)s}[10m]))
+                )
+              ) > 0.20
             ||| % config,
             labels: {
               severity: 'warning',

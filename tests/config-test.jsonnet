@@ -193,8 +193,8 @@ local nativeKubeletStartupExprs = [
   if rule.alert == 'KubeletPodStartUpLatencyHigh'
 ];
 assert std.length(nativeKubeletStartupExprs) == 1;
-assert std.length(std.findSubstr('topk by (cluster, instance, operation_type)', nativeKubeletStartupExprs[0])) > 0;
-assert std.length(std.findSubstr('histogram_count(rate(kubelet_pod_worker_duration_seconds', nativeKubeletStartupExprs[0])) > 0;
+assert std.length(std.findSubstr('topk by (cluster, instance)', nativeKubeletStartupExprs[0])) > 0;
+assert std.length(std.findSubstr('histogram_count(rate(kubelet_pod_start_sli_duration_seconds', nativeKubeletStartupExprs[0])) > 0;
 
 // Valid Prometheus label-name boundaries remain accepted on both configuration paths.
 local validGroupingLabels = mixin {
@@ -505,7 +505,7 @@ assert std.all([
 ]);
 local nativeStartup = findAlert(nativeGrouping.prometheusAlerts.groups, 'KubeletPodStartUpLatencyHigh');
 assert std.length(std.findSubstr('sum by (cluster, instance, tenant)', nativeStartup.expr)) == 1;
-assert std.length(std.findSubstr('topk by (cluster, instance, operation_type, tenant)', nativeStartup.expr)) == 1;
+assert std.length(std.findSubstr('topk by (cluster, instance, tenant)', nativeStartup.expr)) == 1;
 assert std.length(std.findSubstr('on(cluster, instance, tenant) group_left(node)', nativeStartup.expr)) == 1;
 assert std.length(std.findSubstr('topk by (cluster, instance, node, tenant)', nativeStartup.expr)) == 1;
 
