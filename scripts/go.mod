@@ -7,7 +7,7 @@ require (
 	github.com/cloudflare/pint v0.90.0
 	github.com/errata-ai/vale/v3 v3.18.0
 	github.com/google/go-jsonnet v0.22.0
-	github.com/jsonnet-bundler/jsonnet-bundler v0.6.0
+	github.com/jsonnet-bundler/jsonnet-bundler v0.6.1
 	github.com/prometheus/common v0.74.0
 	github.com/prometheus/prometheus v0.317.0
 )
