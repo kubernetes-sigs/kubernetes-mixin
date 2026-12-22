@@ -28,6 +28,7 @@ VALE_BIN=$(BIN_DIR)/vale
 PROMTOOL_BIN=$(BIN_DIR)/promtool
 PINT_BIN=$(BIN_DIR)/pint
 METRICS_BIN=$(BIN_DIR)/required-metrics
+LGTM_CHECK_BIN=$(BIN_DIR)/lgtm-check
 METRICS_FILE=metrics.txt
 MIXIN_SOURCES=mixin.libsonnet config.libsonnet lib/utils.libsonnet
 ADDITIONAL_GROUPING_RULES=tmp/additional-grouping-rules.yaml
@@ -68,7 +69,7 @@ dev-port-forward:
 	kubectl --context kind-kubernetes-mixin wait --for=condition=Ready pods -l app=lgtm --timeout=300s
 	kubectl --context kind-kubernetes-mixin port-forward service/lgtm 3000:3000 4317:4317 4318:4318 9090:9090
 
-dev-reload: clean-dashboards clean-alerts clean-rules generate lint
+dev-reload: clean-dashboards clean-alerts clean-rules generate lint $(LGTM_CHECK_BIN)
 	@cp -v prometheus_alerts.yaml scripts/provisioning/prometheus/ && \
 	cp -v prometheus_rules.yaml scripts/provisioning/prometheus/ && \
 	kubectl --context kind-$(DEV_CLUSTER) apply -f scripts/lgtm.yaml && \
@@ -78,7 +79,15 @@ dev-reload: clean-dashboards clean-alerts clean-rules generate lint
 	echo '║           🔄 Reloading Alert and Recording Rules...           ║' && \
 	echo '║                                                               ║' && \
 	echo '╚═══════════════════════════════════════════════════════════════╝' && \
-	kubectl --context kind-$(DEV_CLUSTER) rollout status deployment/lgtm
+	kubectl --context kind-$(DEV_CLUSTER) rollout status deployment/lgtm && \
+	$(LGTM_CHECK_BIN) --cluster $(DEV_CLUSTER)
+
+.PHONY: dev-check dev-otlp-check
+dev-check: $(LGTM_CHECK_BIN) prometheus_rules.yaml prometheus_alerts.yaml
+	$(LGTM_CHECK_BIN) --cluster $(DEV_CLUSTER)
+
+dev-otlp-check:
+	$(MAKE) dev-check DEV_CLUSTER=kubernetes-mixin-otlp
 
 .PHONY: dev-down
 dev-down:
@@ -167,6 +176,9 @@ $(OUT_DIR)/.dashboards-generated: $(JSONNET_BIN) $(JSONNET_VENDOR) mixin.libsonn
 
 $(METRICS_BIN): scripts/metrics/*.go scripts/go.mod scripts/go.sum | $(BIN_DIR)
 	@cd scripts && go build -o $(METRICS_BIN) ./metrics
+
+$(LGTM_CHECK_BIN): scripts/lgtm-check/*.go scripts/go.mod scripts/go.sum | $(BIN_DIR)
+	@cd scripts && go build -o $(LGTM_CHECK_BIN) ./lgtm-check
 
 $(METRICS_FILE): $(METRICS_BIN) prometheus_alerts.yaml $(ALL_RULES_FILE) $(OUT_DIR)/.dashboards-generated
 	@$(METRICS_BIN) \
