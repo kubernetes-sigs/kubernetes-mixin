@@ -49,7 +49,7 @@ local timeSeries = g.panel.timeSeries;
       local links = {
         namespace: {
           title: 'Drill down',
-          url: '%(prefix)s/d/%(uid)s?${datasource:queryparam}&var-cluster=${cluster}&var-namespace=${__data.fields.Namespace}' % {
+          url: '%(prefix)s/d/%(uid)s?${datasource:queryparam}&var-cluster=${cluster:percentencode}&var-namespace=${__data.fields.Namespace:percentencode}' % {
             uid: $._config.grafanaDashboardIDs['namespace-by-pod.json'],
             prefix: $._config.grafanaK8s.linkPrefix,
           },

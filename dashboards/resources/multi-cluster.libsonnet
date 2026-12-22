@@ -61,7 +61,7 @@ local timeSeries = g.panel.timeSeries;
         local links = {
           cluster: {
             title: 'Drill down',
-            url: '%(prefix)s/d/%(uid)s?${datasource:queryparam}&var-cluster=${__data.fields.Cluster}' % {
+            url: '%(prefix)s/d/%(uid)s?${datasource:queryparam}&var-cluster=${__data.fields.Cluster:percentencode}' % {
               uid: $._config.grafanaDashboardIDs['k8s-resources-cluster.json'],
               prefix: $._config.grafanaK8s.linkPrefix,
             },

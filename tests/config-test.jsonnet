@@ -641,4 +641,50 @@ local ownerLabelGrouping = mixin {
 };
 assert std.length(ownerLabelGrouping.prometheusRules.groups) > 0;
 
+// Render with showMultiCluster enabled so the gated multi-cluster dashboard is included in the
+// drill-down link check.
+local dashboardsWithMultiCluster = mixin {
+  _config+:: {
+    showMultiCluster: true,
+  },
+};
+local dashboardPanels(dashboard) =
+  (if 'panels' in dashboard then dashboard.panels else []) +
+  (if 'rows' in dashboard then [panel for row in dashboard.rows for panel in row.panels] else []);
+local dashboardLinkUrls(dashboard) = [
+  link.url
+  for panel in dashboardPanels(dashboard)
+  if 'fieldConfig' in panel
+  for override in std.get(panel.fieldConfig, 'overrides', [])
+  for prop in std.get(override, 'properties', [])
+  if std.get(prop, 'id', '') == 'links'
+  for link in prop.value
+];
+local dashboardLinkUrlList = [
+  url
+  for name in std.objectFields(dashboardsWithMultiCluster.grafanaDashboards)
+  for url in dashboardLinkUrls(dashboardsWithMultiCluster.grafanaDashboards[name])
+];
+local multiClusterLinkUrls = dashboardLinkUrls(dashboardsWithMultiCluster.grafanaDashboards['k8s-resources-multicluster.json']);
+local interpolationExpressions(url) =
+  [std.split(part, '}')[0] for part in std.split(url, '${')[1:]];
+// Drill-down links interpolate row and dashboard values into URL query parameters. Grafana's
+// default uriencode format leaves reserved characters unescaped, so require an explicit
+// percentencode format on every value; the datasource variable already uses queryparam.
+local allowedFormats = ['percentencode', 'queryparam'];
+local hasExplicitFormat(expr) =
+  std.length([format for format in allowedFormats if std.endsWith(expr, ':' + format)]) > 0;
+local bareVariableTokens(url) =
+  [token for token in std.split(url, '$')[1:] if !std.startsWith(token, '{')];
+assert std.length(dashboardLinkUrlList) > 0 : 'expected dashboard drill-down links';
+assert std.length(multiClusterLinkUrls) > 0 : 'expected multi-cluster drill-down links';
+assert std.all([std.length(bareVariableTokens(url)) == 0 for url in dashboardLinkUrlList]) :
+       'drill-down links must use ${var:format} interpolation';
+assert std.all([
+  hasExplicitFormat(expr)
+  for url in dashboardLinkUrlList
+  for expr in interpolationExpressions(url)
+]) :
+       'drill-down link values must use an explicit encoding format';
+
 true
