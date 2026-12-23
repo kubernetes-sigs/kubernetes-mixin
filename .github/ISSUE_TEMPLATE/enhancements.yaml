@@ -21,7 +21,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please use this template while proposing an enhancement and provide as much information as possible. If this is a feature request, please ensure that [a consensus has been reached](https://github.com/kubernetes-sigs/kubernetes-mixin/blob/master/CONTRIBUTING.md?plain=1#L24) before submitting.
+        Please use this template while proposing an enhancement and provide as much information as possible. If this is a feature request, please ensure that [a consensus has been reached](https://github.com/kubernetes-sigs/kubernetes-mixin/blob/v2/CONTRIBUTING.md?plain=1#L24) before submitting.
   - type: textarea
     id: idea
     attributes:
@@ -60,7 +60,7 @@ body:
     attributes:
       label: "I agree to the following terms:"
       options:
-        - label: I agree to follow this project's [Code of Conduct](../../code-of-conduct.md).
+        - label: I agree to follow this project's [Code of Conduct](https://github.com/kubernetes-sigs/kubernetes-mixin/blob/v2/code-of-conduct.md).
           required: true
         - label: I have filled out all the required information above to the best of my ability.
           required: true

@@ -1,0 +1,94 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+rule_files:
+- ../../../tmp/prometheus_rules_all.yaml
+- ../../../prometheus_alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+- interval: 1m
+  input_series:
+  - series: 'kubelet_pleg_relist_duration_seconds_bucket{cluster="cluster",instance="ip-172-0-0-1",job="kubelet",le="+Inf",source="kubernetes"}'
+    values: '0+60x5'
+  - series: 'kubelet_pleg_relist_duration_seconds_bucket{cluster="cluster",instance="ip-172-0-0-1",job="kubelet",le="1",source="kubernetes"}'
+    values: '0+60x5'
+  - series: 'kubelet_pleg_relist_duration_seconds_count{cluster="cluster",instance="ip-172-0-0-1",job="kubelet",source="kubernetes"}'
+    values: '0+1x5'
+  - series: 'kubelet_node_name{cluster="cluster",node="ip-172-0-0-1",instance="ip-172-0-0-1",job="kubelet",source="kubernetes"}'
+    values: '1x5'
+  - series: 'kubelet_node_name{cluster="cluster",node="ip-172-0-0-1",instance="ip-172-0-0-1",job="kubelet",source="kubernetes2"}'
+    values: '1x5'
+  promql_expr_test:
+  - eval_time: 5m
+    expr: node_quantile:kubelet_pleg_relist_duration_seconds:histogram_quantile
+    exp_samples:
+    - value: 0.5
+      labels: 'node_quantile:kubelet_pleg_relist_duration_seconds:histogram_quantile{cluster="cluster",instance="ip-172-0-0-1", node="ip-172-0-0-1", quantile="0.5"}'
+    - value: 0.9
+      labels: 'node_quantile:kubelet_pleg_relist_duration_seconds:histogram_quantile{cluster="cluster",instance="ip-172-0-0-1", node="ip-172-0-0-1", quantile="0.9"}'
+    - value: 0.99
+      labels: 'node_quantile:kubelet_pleg_relist_duration_seconds:histogram_quantile{cluster="cluster",instance="ip-172-0-0-1", node="ip-172-0-0-1", quantile="0.99"}'
+
+- name: "KubeletPodStartUpLatencyHigh alert test, including duplicate series check"
+  interval: 1m
+  input_series:
+  - series: 'kubelet_pod_start_sli_duration_seconds_bucket{cluster="cluster",instance="ip-172-0-0-1",job="kubelet",le="+Inf"}'
+    values: '0+1x25'
+  - series: 'kubelet_pod_start_sli_duration_seconds_bucket{cluster="cluster",instance="ip-172-0-0-1",job="kubelet",le="+Inf",dupe="dupe"}'
+    values: '0+1x25'
+  - series: 'kubelet_pod_start_sli_duration_seconds_bucket{cluster="cluster",instance="ip-172-0-0-1",job="kubelet",le="60"}'
+    values: '0+0x25'
+  - series: 'kubelet_pod_start_sli_duration_seconds_bucket{cluster="cluster",instance="ip-172-0-0-1",job="kubelet",le="60",dupe="dupe"}'
+    values: '0+0x25'
+  - series: 'kubelet_pod_start_sli_duration_seconds_bucket{cluster="cluster",instance="ip-172-0-0-1",job="kubelet",le="120"}'
+    values: '0+1x25'
+  - series: 'kubelet_pod_start_sli_duration_seconds_bucket{cluster="cluster",instance="ip-172-0-0-1",job="kubelet",le="120",dupe="dupe"}'
+    values: '0+1x25'
+  - series: 'kubelet_node_name{cluster="cluster",node="ip-172-0-0-1",instance="ip-172-0-0-1",job="kubelet"}'
+    values: '1x25'
+  - series: 'kubelet_node_name{cluster="cluster",node="ip-172-0-0-1",instance="ip-172-0-0-1",job="kubelet",dupe="dupe"}'
+    values: '1x25'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: KubeletPodStartUpLatencyHigh
+  - eval_time: 25m
+    alertname: KubeletPodStartUpLatencyHigh
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        cluster: cluster
+        instance: ip-172-0-0-1
+        node: ip-172-0-0-1
+      exp_annotations:
+        summary: "Kubelet Pod startup latency is too high."
+        description: "Kubelet Pod startup 99th percentile latency is 119.4 seconds on node ip-172-0-0-1."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/blob/v2/src/kubernetes/docs/runbook.md#alert-name-kubeletpodstartuplatencyhigh"
+
+- name: "KubeletPodStartUpLatencyHigh ignores healthy startup on a second node"
+  interval: 1m
+  input_series:
+  - series: 'kubelet_pod_start_sli_duration_seconds_bucket{cluster="cluster",instance="healthy",job="kubelet",le="60"}'
+    values: '0+1x25'
+  - series: 'kubelet_pod_start_sli_duration_seconds_bucket{cluster="cluster",instance="healthy",job="kubelet",le="120"}'
+    values: '0+1x25'
+  - series: 'kubelet_pod_start_sli_duration_seconds_bucket{cluster="cluster",instance="healthy",job="kubelet",le="+Inf"}'
+    values: '0+1x25'
+  - series: 'kubelet_node_name{cluster="cluster",instance="healthy",node="healthy",job="kubelet"}'
+    values: '1x25'
+  alert_rule_test:
+  - eval_time: 25m
+    alertname: KubeletPodStartUpLatencyHigh

@@ -1,0 +1,130 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+rule_files:
+- ../../../prometheus_alerts.yaml
+
+tests:
+- interval: 1m
+  name: CPUThrottlingHigh fires when CPU throttling exceeds threshold
+  input_series:
+  - series: 'container_cpu_cfs_throttled_periods_total{cluster="cluster1", namespace="default", pod="test-pod", container="test-container", instance="node1", job="cadvisor"}'
+    values: '0+30x20'
+  - series: 'container_cpu_cfs_periods_total{cluster="cluster1", namespace="default", pod="test-pod", container="test-container", instance="node1", job="cadvisor"}'
+    values: '0+100x20'
+  # Ensure the alert rule can still be evaluated with duplicate series.
+  - series: 'container_cpu_cfs_periods_total{cluster="cluster1", namespace="default", pod="test-pod", container="test-container", instance="node1", job="cadvisor", node_kubernetes_io_exclude_from_external_load_balancers="karpenter"}'
+    values: '0+100x20'
+  alert_rule_test:
+  - eval_time: 14m
+    alertname: CPUThrottlingHigh
+  - eval_time: 20m
+    alertname: CPUThrottlingHigh
+    exp_alerts:
+    - exp_labels:
+        severity: "info"
+        cluster: "cluster1"
+        namespace: "default"
+        pod: "test-pod"
+        container: "test-container"
+        instance: "node1"
+      exp_annotations:
+        description: "30% throttling of CPU in namespace default for container test-container in pod test-pod."
+        summary: "Processes experience elevated CPU throttling."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/blob/v2/src/kubernetes/docs/runbook.md#alert-name-cputhrottlinghigh"
+
+- interval: 1m
+  name: KubeQuotaAlmostFull fires when quota usage is above 90%
+  input_series:
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="cpu-quota", resource="requests.cpu", type="used", job="kube-state-metrics", instance="ksm1"}'
+    values: '95 95 95 95 95 95 95 95 95 95 95 95 95 95 95 95 95 95 95 95'
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="cpu-quota", resource="requests.cpu", type="hard", job="kube-state-metrics", instance="ksm1"}'
+    values: '100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100'
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="cpu-quota", resource="requests.cpu", type="used", job="kube-state-metrics", instance="ksm2"}'
+    values: '95 95 95 95 95 95 95 95 95 95 95 95 95 95 95 95 95 95 95 95'
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="cpu-quota", resource="requests.cpu", type="hard", job="kube-state-metrics", instance="ksm2"}'
+    values: '100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100'
+  alert_rule_test:
+  - eval_time: 14m
+    alertname: KubeQuotaAlmostFull
+  - eval_time: 20m
+    alertname: KubeQuotaAlmostFull
+    exp_alerts:
+    - exp_labels:
+        severity: "info"
+        cluster: "cluster1"
+        namespace: "test-ns"
+        resourcequota: "cpu-quota"
+        resource: "requests.cpu"
+      exp_annotations:
+        description: "Namespace test-ns is using 95% of its requests.cpu quota."
+        summary: "Namespace quota is going to be full."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/blob/v2/src/kubernetes/docs/runbook.md#alert-name-kubequotaalmostfull"
+
+- interval: 1m
+  name: KubeQuotaFullyUsed fires when quota is 100% used
+  input_series:
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="memory-quota", resource="requests.memory", type="used", job="kube-state-metrics", instance="ksm1"}'
+    values: '100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100'
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="memory-quota", resource="requests.memory", type="hard", job="kube-state-metrics", instance="ksm1"}'
+    values: '100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100'
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="memory-quota", resource="requests.memory", type="used", job="kube-state-metrics", instance="ksm2"}'
+    values: '100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100'
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="memory-quota", resource="requests.memory", type="hard", job="kube-state-metrics", instance="ksm2"}'
+    values: '100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100'
+  alert_rule_test:
+  - eval_time: 14m
+    alertname: KubeQuotaFullyUsed
+  - eval_time: 20m
+    alertname: KubeQuotaFullyUsed
+    exp_alerts:
+    - exp_labels:
+        severity: "info"
+        cluster: "cluster1"
+        namespace: "test-ns"
+        resourcequota: "memory-quota"
+        resource: "requests.memory"
+      exp_annotations:
+        description: "Namespace test-ns is using 100% of its requests.memory quota."
+        summary: "Namespace quota is fully used."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/blob/v2/src/kubernetes/docs/runbook.md#alert-name-kubequotafullyused"
+
+- interval: 1m
+  name: KubeQuotaExceeded fires when quota usage exceeds 100%
+  input_series:
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="pod-quota", resource="pods", type="used", job="kube-state-metrics", instance="ksm1"}'
+    values: '120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120'
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="pod-quota", resource="pods", type="hard", job="kube-state-metrics", instance="ksm1"}'
+    values: '100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100'
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="pod-quota", resource="pods", type="used", job="kube-state-metrics", instance="ksm2"}'
+    values: '120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120 120'
+  - series: 'kube_resourcequota{cluster="cluster1", namespace="test-ns", resourcequota="pod-quota", resource="pods", type="hard", job="kube-state-metrics", instance="ksm2"}'
+    values: '100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100 100'
+  alert_rule_test:
+  - eval_time: 14m
+    alertname: KubeQuotaExceeded
+  - eval_time: 20m
+    alertname: KubeQuotaExceeded
+    exp_alerts:
+    - exp_labels:
+        severity: "warning"
+        cluster: "cluster1"
+        namespace: "test-ns"
+        resourcequota: "pod-quota"
+        resource: "pods"
+      exp_annotations:
+        description: "Namespace test-ns is using 120% of its pods quota."
+        summary: "Namespace quota has exceeded the limits."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/blob/v2/src/kubernetes/docs/runbook.md#alert-name-kubequotaexceeded"

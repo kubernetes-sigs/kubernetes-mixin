@@ -1,0 +1,146 @@
+# Copyright kubernetes-mixin Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+rule_files:
+- ../../../tmp/prometheus_rules_all.yaml
+
+evaluation_interval: 1m
+
+tests:
+# Test scheduler_scheduling_attempt_duration_seconds quantile 0.5
+- interval: 1m
+  input_series:
+  - series: 'scheduler_scheduling_attempt_duration_seconds_bucket{job="kube-scheduler",le="+Inf"}'
+    values: '0+60x5'
+  - series: 'scheduler_scheduling_attempt_duration_seconds_bucket{job="kube-scheduler",le="1"}'
+    values: '0+60x5'
+  promql_expr_test:
+  - eval_time: 5m
+    expr: cluster_quantile:scheduler_scheduling_attempt_duration_seconds:histogram_quantile{quantile="0.5"}
+    exp_samples:
+    - value: 0.5
+      labels: 'cluster_quantile:scheduler_scheduling_attempt_duration_seconds:histogram_quantile{job="kube-scheduler",quantile="0.5"}'
+
+# Test scheduler_scheduling_attempt_duration_seconds quantile 0.9
+- interval: 1m
+  input_series:
+  - series: 'scheduler_scheduling_attempt_duration_seconds_bucket{job="kube-scheduler",le="+Inf"}'
+    values: '0+60x5'
+  - series: 'scheduler_scheduling_attempt_duration_seconds_bucket{job="kube-scheduler",le="1"}'
+    values: '0+60x5'
+  promql_expr_test:
+  - eval_time: 5m
+    expr: cluster_quantile:scheduler_scheduling_attempt_duration_seconds:histogram_quantile{quantile="0.9"}
+    exp_samples:
+    - value: 0.9
+      labels: 'cluster_quantile:scheduler_scheduling_attempt_duration_seconds:histogram_quantile{job="kube-scheduler",quantile="0.9"}'
+
+# Test scheduler_scheduling_attempt_duration_seconds quantile 0.99
+- interval: 1m
+  input_series:
+  - series: 'scheduler_scheduling_attempt_duration_seconds_bucket{job="kube-scheduler",le="+Inf"}'
+    values: '0+60x5'
+  - series: 'scheduler_scheduling_attempt_duration_seconds_bucket{job="kube-scheduler",le="1"}'
+    values: '0+60x5'
+  promql_expr_test:
+  - eval_time: 5m
+    expr: cluster_quantile:scheduler_scheduling_attempt_duration_seconds:histogram_quantile{quantile="0.99"}
+    exp_samples:
+    - value: 0.99
+      labels: 'cluster_quantile:scheduler_scheduling_attempt_duration_seconds:histogram_quantile{job="kube-scheduler",quantile="0.99"}'
+
+# Test scheduler_scheduling_algorithm_duration_seconds quantile 0.5
+- interval: 1m
+  input_series:
+  - series: 'scheduler_scheduling_algorithm_duration_seconds_bucket{job="kube-scheduler",le="+Inf"}'
+    values: '0+60x5'
+  - series: 'scheduler_scheduling_algorithm_duration_seconds_bucket{job="kube-scheduler",le="1"}'
+    values: '0+60x5'
+  promql_expr_test:
+  - eval_time: 5m
+    expr: cluster_quantile:scheduler_scheduling_algorithm_duration_seconds:histogram_quantile{quantile="0.5"}
+    exp_samples:
+    - value: 0.5
+      labels: 'cluster_quantile:scheduler_scheduling_algorithm_duration_seconds:histogram_quantile{job="kube-scheduler",quantile="0.5"}'
+
+# Test scheduler_scheduling_algorithm_duration_seconds quantile 0.9
+- interval: 1m
+  input_series:
+  - series: 'scheduler_scheduling_algorithm_duration_seconds_bucket{job="kube-scheduler",le="+Inf"}'
+    values: '0+60x5'
+  - series: 'scheduler_scheduling_algorithm_duration_seconds_bucket{job="kube-scheduler",le="1"}'
+    values: '0+60x5'
+  promql_expr_test:
+  - eval_time: 5m
+    expr: cluster_quantile:scheduler_scheduling_algorithm_duration_seconds:histogram_quantile{quantile="0.9"}
+    exp_samples:
+    - value: 0.9
+      labels: 'cluster_quantile:scheduler_scheduling_algorithm_duration_seconds:histogram_quantile{job="kube-scheduler",quantile="0.9"}'
+
+# Test scheduler_scheduling_algorithm_duration_seconds quantile 0.99
+- interval: 1m
+  input_series:
+  - series: 'scheduler_scheduling_algorithm_duration_seconds_bucket{job="kube-scheduler",le="+Inf"}'
+    values: '0+60x5'
+  - series: 'scheduler_scheduling_algorithm_duration_seconds_bucket{job="kube-scheduler",le="1"}'
+    values: '0+60x5'
+  promql_expr_test:
+  - eval_time: 5m
+    expr: cluster_quantile:scheduler_scheduling_algorithm_duration_seconds:histogram_quantile{quantile="0.99"}
+    exp_samples:
+    - value: 0.99
+      labels: 'cluster_quantile:scheduler_scheduling_algorithm_duration_seconds:histogram_quantile{job="kube-scheduler",quantile="0.99"}'
+
+# Test scheduler_pod_scheduling_sli_duration_seconds quantile 0.5
+- interval: 1m
+  input_series:
+  - series: 'scheduler_pod_scheduling_sli_duration_seconds_bucket{job="kube-scheduler",le="+Inf"}'
+    values: '0+60x5'
+  - series: 'scheduler_pod_scheduling_sli_duration_seconds_bucket{job="kube-scheduler",le="1"}'
+    values: '0+60x5'
+  promql_expr_test:
+  - eval_time: 5m
+    expr: cluster_quantile:scheduler_pod_scheduling_sli_duration_seconds:histogram_quantile{quantile="0.5"}
+    exp_samples:
+    - value: 0.5
+      labels: 'cluster_quantile:scheduler_pod_scheduling_sli_duration_seconds:histogram_quantile{job="kube-scheduler",quantile="0.5"}'
+
+# Test scheduler_pod_scheduling_sli_duration_seconds quantile 0.9
+- interval: 1m
+  input_series:
+  - series: 'scheduler_pod_scheduling_sli_duration_seconds_bucket{job="kube-scheduler",le="+Inf"}'
+    values: '0+60x5'
+  - series: 'scheduler_pod_scheduling_sli_duration_seconds_bucket{job="kube-scheduler",le="1"}'
+    values: '0+60x5'
+  promql_expr_test:
+  - eval_time: 5m
+    expr: cluster_quantile:scheduler_pod_scheduling_sli_duration_seconds:histogram_quantile{quantile="0.9"}
+    exp_samples:
+    - value: 0.9
+      labels: 'cluster_quantile:scheduler_pod_scheduling_sli_duration_seconds:histogram_quantile{job="kube-scheduler",quantile="0.9"}'
+
+# Test scheduler_pod_scheduling_sli_duration_seconds quantile 0.99
+- interval: 1m
+  input_series:
+  - series: 'scheduler_pod_scheduling_sli_duration_seconds_bucket{job="kube-scheduler",le="+Inf"}'
+    values: '0+60x5'
+  - series: 'scheduler_pod_scheduling_sli_duration_seconds_bucket{job="kube-scheduler",le="1"}'
+    values: '0+60x5'
+  promql_expr_test:
+  - eval_time: 5m
+    expr: cluster_quantile:scheduler_pod_scheduling_sli_duration_seconds:histogram_quantile{quantile="0.99"}
+    exp_samples:
+    - value: 0.99
+      labels: 'cluster_quantile:scheduler_pod_scheduling_sli_duration_seconds:histogram_quantile{job="kube-scheduler",quantile="0.99"}'
