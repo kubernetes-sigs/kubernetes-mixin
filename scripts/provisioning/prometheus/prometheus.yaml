@@ -13,6 +13,25 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# This replaces the LGTM image's Prometheus config rather than extending it:
+# Prometheus rejects duplicate keys, so appending can't change the image's otlp
+# section, which promotes resource attributes to labels on every series.
+# global and storage are as in the image.
+global:
+  scrape_native_histograms: true
+
+otlp:
+  # Keep service.name, service.namespace and service.instance.id on target_info,
+  # as the remote-write exporter does, while promoting no resource attributes
+  # to labels on ordinary series, as remote write doesn't. job and instance
+  # come from service.name (with service.namespace) and service.instance.id.
+  keep_identifying_resource_attributes: true
+  promote_resource_attributes: []
+
+storage:
+  tsdb:
+    out_of_order_time_window: 10m
+
 rule_files:
   - "/kubernetes-mixin/prometheus/prometheus_rules.yaml"
   - "/kubernetes-mixin/prometheus/prometheus_alerts.yaml"

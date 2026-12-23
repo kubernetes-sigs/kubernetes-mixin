@@ -28,6 +28,7 @@ VALE_BIN=$(BIN_DIR)/vale
 PROMTOOL_BIN=$(BIN_DIR)/promtool
 PINT_BIN=$(BIN_DIR)/pint
 METRICS_BIN=$(BIN_DIR)/required-metrics
+LGTM_CHECK_BIN=$(BIN_DIR)/lgtm-check
 METRICS_FILE=metrics.txt
 MIXIN_SOURCES=mixin.libsonnet config.libsonnet lib/utils.libsonnet
 ADDITIONAL_GROUPING_RULES=tmp/additional-grouping-rules.yaml
@@ -38,6 +39,8 @@ NPROC ?= $(shell nproc 2>/dev/null || sysctl -n hw.logicalcpu 2>/dev/null || ech
 JSONNETFMT_ARGS=-n 2 --max-blank-lines 2 --string-style s --comment-style s
 SRC_DIR ?=dashboards
 OUT_DIR ?=dashboards_out
+# The LGTM environment's kind cluster, for dev-reload and dev-down.
+DEV_CLUSTER ?= kubernetes-mixin
 
 .PHONY: all
 all: fmt generate lint test
@@ -66,21 +69,46 @@ dev-port-forward:
 	kubectl --context kind-kubernetes-mixin wait --for=condition=Ready pods -l app=lgtm --timeout=300s
 	kubectl --context kind-kubernetes-mixin port-forward service/lgtm 3000:3000 4317:4317 4318:4318 9090:9090
 
-dev-reload: clean-dashboards clean-alerts clean-rules generate lint
+dev-reload: clean-dashboards clean-alerts clean-rules generate lint $(LGTM_CHECK_BIN)
 	@cp -v prometheus_alerts.yaml scripts/provisioning/prometheus/ && \
 	cp -v prometheus_rules.yaml scripts/provisioning/prometheus/ && \
-	kubectl --context kind-kubernetes-mixin apply -f scripts/lgtm.yaml && \
-	kubectl --context kind-kubernetes-mixin rollout restart deployment/lgtm && \
+	kubectl --context kind-$(DEV_CLUSTER) apply -f scripts/lgtm.yaml && \
+	kubectl --context kind-$(DEV_CLUSTER) rollout restart deployment/lgtm && \
 	echo '╔═══════════════════════════════════════════════════════════════╗' && \
 	echo '║                                                               ║' && \
 	echo '║           🔄 Reloading Alert and Recording Rules...           ║' && \
 	echo '║                                                               ║' && \
 	echo '╚═══════════════════════════════════════════════════════════════╝' && \
-	kubectl --context kind-kubernetes-mixin rollout status deployment/lgtm
+	kubectl --context kind-$(DEV_CLUSTER) rollout status deployment/lgtm && \
+	$(LGTM_CHECK_BIN) --cluster $(DEV_CLUSTER)
+
+.PHONY: dev-check dev-otlp-check
+dev-check: $(LGTM_CHECK_BIN) prometheus_rules.yaml prometheus_alerts.yaml
+	$(LGTM_CHECK_BIN) --cluster $(DEV_CLUSTER)
+
+dev-otlp-check:
+	$(MAKE) dev-check DEV_CLUSTER=kubernetes-mixin-otlp
 
 .PHONY: dev-down
 dev-down:
-	kind delete cluster --name kubernetes-mixin
+	kind delete cluster --name $(DEV_CLUSTER)
+
+# The LGTM environment again, in its own cluster, with the collector sending
+# OTLP instead of remote writing (scripts/otel-collector-otlp.values.yaml).
+.PHONY: dev-otlp dev-otlp-port-forward dev-otlp-reload dev-otlp-down
+dev-otlp: generate lint
+	@cd scripts && ./lgtm.sh kubernetes-mixin-otlp otel-collector-otlp.values.yaml && \
+	echo 'Run `make dev-otlp-port-forward` and open http://localhost:3002'
+
+dev-otlp-port-forward:
+	kubectl --context kind-kubernetes-mixin-otlp wait --for=condition=Ready pods -l app=lgtm --timeout=300s
+	kubectl --context kind-kubernetes-mixin-otlp port-forward service/lgtm 3002:3000 9092:9090
+
+dev-otlp-reload:
+	$(MAKE) dev-reload DEV_CLUSTER=kubernetes-mixin-otlp
+
+dev-otlp-down:
+	$(MAKE) dev-down DEV_CLUSTER=kubernetes-mixin-otlp
 
 .PHONY: kube-prometheus-stack kube-prometheus-stack-reload kube-prometheus-stack-port-forward kube-prometheus-stack-down
 kube-prometheus-stack: $(JB_BIN) $(JSONNET_BIN)
@@ -148,6 +176,9 @@ $(OUT_DIR)/.dashboards-generated: $(JSONNET_BIN) $(JSONNET_VENDOR) mixin.libsonn
 
 $(METRICS_BIN): scripts/metrics/*.go scripts/go.mod scripts/go.sum | $(BIN_DIR)
 	@cd scripts && go build -o $(METRICS_BIN) ./metrics
+
+$(LGTM_CHECK_BIN): scripts/lgtm-check/*.go scripts/go.mod scripts/go.sum | $(BIN_DIR)
+	@cd scripts && go build -o $(LGTM_CHECK_BIN) ./lgtm-check
 
 $(METRICS_FILE): $(METRICS_BIN) prometheus_alerts.yaml $(ALL_RULES_FILE) $(OUT_DIR)/.dashboards-generated
 	@$(METRICS_BIN) \
