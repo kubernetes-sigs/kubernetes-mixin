@@ -28,15 +28,19 @@ VALE_BIN=$(BIN_DIR)/vale
 PROMTOOL_BIN=$(BIN_DIR)/promtool
 PINT_BIN=$(BIN_DIR)/pint
 METRICS_BIN=$(BIN_DIR)/required-metrics
-METRICS_FILE=metrics.txt
-MIXIN_SOURCES=mixin.libsonnet config.libsonnet lib/utils.libsonnet
+KUBERNETES_SRC=src/kubernetes
+METRICS_FILE=$(KUBERNETES_SRC)/docs/metrics.txt
+ALERT_RULES_DIR=$(KUBERNETES_SRC)/alert-rules
+RECORDING_RULES_DIR=$(KUBERNETES_SRC)/recording-rules
+TESTS_DIR=$(KUBERNETES_SRC)/tests
+MIXIN_SOURCES=mixin.libsonnet config.libsonnet $(KUBERNETES_SRC)/utils.libsonnet
 ADDITIONAL_GROUPING_RULES=tmp/additional-grouping-rules.yaml
 ADDITIONAL_GROUPING_ALERTS=tmp/additional-grouping-alerts.yaml
 ALL_RULES_FILE=tmp/prometheus_rules_all.yaml
 TOOLING=$(JB_BIN) $(JSONNETLINT_BIN) $(JSONNET_BIN) $(JSONNETFMT_BIN) $(PROMTOOL_BIN) $(MARKDOWNFMT_BIN) $(VALE_BIN) $(PINT_BIN)
 NPROC ?= $(shell nproc 2>/dev/null || sysctl -n hw.logicalcpu 2>/dev/null || echo 4)
 JSONNETFMT_ARGS=-n 2 --max-blank-lines 2 --string-style s --comment-style s
-SRC_DIR ?=dashboards
+SRC_DIR ?=$(KUBERNETES_SRC)/dashboards
 OUT_DIR ?=dashboards_out
 
 .PHONY: all
@@ -127,23 +131,23 @@ jsonnet-fmt: $(JSONNETFMT_BIN)
 markdownfmt: $(MARKDOWNFMT_BIN)
 	@for file in $(MD_FILES); do $(MARKDOWNFMT_BIN) -w -gofmt $$file; done
 
-prometheus_alerts.yaml: $(JSONNET_BIN) $(MIXIN_SOURCES) lib/alerts.jsonnet alerts/*.libsonnet
-	@$(JSONNET_BIN) -J vendor -S lib/alerts.jsonnet > $@
+prometheus_alerts.yaml: $(JSONNET_BIN) $(MIXIN_SOURCES) $(ALERT_RULES_DIR)/alerts.jsonnet $(ALERT_RULES_DIR)/*.libsonnet
+	@$(JSONNET_BIN) -J vendor -S $(ALERT_RULES_DIR)/alerts.jsonnet > $@
 
-prometheus_rules.yaml: $(JSONNET_BIN) $(MIXIN_SOURCES) lib/rules.jsonnet rules/*.libsonnet
-	@$(JSONNET_BIN) -J vendor -S lib/rules.jsonnet > $@
+prometheus_rules.yaml: $(JSONNET_BIN) $(MIXIN_SOURCES) $(RECORDING_RULES_DIR)/rules.jsonnet $(RECORDING_RULES_DIR)/*.libsonnet
+	@$(JSONNET_BIN) -J vendor -S $(RECORDING_RULES_DIR)/rules.jsonnet > $@
 
-$(ALL_RULES_FILE): $(JSONNET_BIN) $(MIXIN_SOURCES) lib/rules-all.jsonnet lib/rules-all.libsonnet rules/*.libsonnet
+$(ALL_RULES_FILE): $(JSONNET_BIN) $(MIXIN_SOURCES) $(ALERT_RULES_DIR)/rules-all.jsonnet $(ALERT_RULES_DIR)/rules-all.libsonnet $(RECORDING_RULES_DIR)/*.libsonnet
 	@mkdir -p $(dir $@)
-	@$(JSONNET_BIN) -J vendor -S lib/rules-all.jsonnet > $@
+	@$(JSONNET_BIN) -J vendor -S $(ALERT_RULES_DIR)/rules-all.jsonnet > $@
 
-tmp/additional-grouping-%.yaml: tests/additional-grouping-%.jsonnet $(JSONNET_BIN) $(JSONNET_VENDOR) $(MIXIN_SOURCES) lib/rules-all.libsonnet rules/*.libsonnet alerts/*.libsonnet
+tmp/additional-grouping-%.yaml: $(TESTS_DIR)/additional-grouping-%.jsonnet $(JSONNET_BIN) $(JSONNET_VENDOR) $(MIXIN_SOURCES) $(RECORDING_RULES_DIR)/*.libsonnet $(ALERT_RULES_DIR)/*.libsonnet
 	@mkdir -p $(@D)
 	@$(JSONNET_BIN) -J vendor -S $< > $@.tmp && mv $@.tmp $@
 
-$(OUT_DIR)/.dashboards-generated: $(JSONNET_BIN) $(JSONNET_VENDOR) mixin.libsonnet lib/dashboards.jsonnet $(DASHBOARD_SOURCES)
+$(OUT_DIR)/.dashboards-generated: $(JSONNET_BIN) $(JSONNET_VENDOR) $(MIXIN_SOURCES) $(KUBERNETES_SRC)/dashboards/dashboards.jsonnet $(DASHBOARD_SOURCES)
 	@mkdir -p $(OUT_DIR)
-	@$(JSONNET_BIN) -J vendor -m $(OUT_DIR) lib/dashboards.jsonnet
+	@$(JSONNET_BIN) -J vendor -m $(OUT_DIR) $(KUBERNETES_SRC)/dashboards/dashboards.jsonnet
 	@touch $@
 
 $(METRICS_BIN): scripts/metrics/*.go scripts/go.mod scripts/go.sum | $(BIN_DIR)
@@ -203,19 +207,19 @@ clean:
 
 .PHONY: config-test
 config-test: $(JSONNET_BIN) $(JSONNET_VENDOR)
-	@$(JSONNET_BIN) -J vendor tests/config-test.jsonnet > /dev/null
+	@$(JSONNET_BIN) -J vendor $(TESTS_DIR)/config-test.jsonnet > /dev/null
 	@cd scripts && go test ./configtest
 
 .PHONY: test
 test: $(PROMTOOL_BIN) config-test dashboards-test prometheus_alerts.yaml $(ALL_RULES_FILE) $(ADDITIONAL_GROUPING_RULES) $(ADDITIONAL_GROUPING_ALERTS)
 	@cd scripts && go test ./metrics
-	@$(PROMTOOL_BIN) test rules tests/*.yaml
+	@$(PROMTOOL_BIN) test rules $(TESTS_DIR)/*.yaml
 
 .PHONY: dashboards-test
 dashboards-test: $(JSONNET_BIN) $(PROMTOOL_BIN)
 	@tmp=$$(mktemp -d) && \
 		trap 'rm -rf "$$tmp"' EXIT && \
-		for f in tests/dashboards/*-test.jsonnet; do \
+		for f in $(TESTS_DIR)/dashboards/*-test.jsonnet; do \
 			$(JSONNET_BIN) -S "$$f" > "$$tmp/$$(basename "$$f" .jsonnet).yaml" || exit 1; \
 		done && \
 		$(PROMTOOL_BIN) test rules "$$tmp"/*.yaml

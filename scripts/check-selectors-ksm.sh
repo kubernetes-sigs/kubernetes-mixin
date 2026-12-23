@@ -38,15 +38,16 @@ find internal/store -type f -not -name '*_test.go' -exec sed -nE 's/.*"(kube_[^"
 # Set the KSM selector specifier.
 ksm_selector="kubeStateMetricsSelector"
 
-# Set the paths to the alerts, lib and rules directories.
-alerts_path="$repository_root/alerts"
-lib_path="$repository_root/lib"
-rules_path="$repository_root/rules"
+# Set the paths to the alert rules, recording rules and shared helpers.
+source_path="$repository_root/src/kubernetes"
+alerts_path="$source_path/alert-rules"
+rules_path="$source_path/recording-rules"
+utils_path="$source_path/utils.libsonnet"
 
 # Read metrics.txt line by line.
 while IFS= read -r metric; do
   selector_misses=$(\
-    grep --only-matching --color=always --line-number "$metric{[^}]*}" --directories=recurse "$alerts_path" "$lib_path" "$rules_path" |\
+    grep --only-matching --color=always --line-number "$metric{[^}]*}" --directories=recurse "$alerts_path" "$rules_path" "$utils_path" |\
     grep --invert-match "$ksm_selector" \
   )
   if [ -n "$selector_misses" ]; then

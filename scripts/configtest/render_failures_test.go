@@ -99,24 +99,24 @@ var (
 
 	// Every other fixture renders one module in isolation, so a conflict in another module
 	// cannot satisfy or mask the expected error.
-	appsRules      = isolatedRules("rules/apps.libsonnet")
-	nodeRules      = isolatedRules("rules/node.libsonnet")
-	kubeletRules   = isolatedRules("rules/kubelet.libsonnet")
-	windowsRules   = isolatedRules("rules/windows.libsonnet")
-	schedulerRules = isolatedRules("rules/kube_scheduler.libsonnet")
+	appsRules      = isolatedRules("src/kubernetes/recording-rules/apps.libsonnet")
+	nodeRules      = isolatedRules("src/kubernetes/recording-rules/node.libsonnet")
+	kubeletRules   = isolatedRules("src/kubernetes/recording-rules/kubelet.libsonnet")
+	windowsRules   = isolatedRules("src/kubernetes/recording-rules/windows.libsonnet")
+	schedulerRules = isolatedRules("src/kubernetes/recording-rules/kube_scheduler.libsonnet")
 
 	apiserverAvailabilityRules = fixture{
-		imports:   []string{"config.libsonnet", "rules/kube_apiserver-config.libsonnet", "rules/kube_apiserver-availability.libsonnet"},
+		imports:   []string{"config.libsonnet", "src/kubernetes/recording-rules/kube_apiserver-config.libsonnet", "src/kubernetes/recording-rules/kube_apiserver-availability.libsonnet"},
 		recording: true,
 		output:    rulesOutput,
 	}
 
-	appsAlerts     = isolatedAlerts("alerts/apps_alerts.libsonnet")
-	apiserverAlert = isolatedAlerts("alerts/kube_apiserver.libsonnet")
-	kubeletAlerts  = isolatedAlerts("alerts/kubelet.libsonnet")
-	resourceAlerts = isolatedAlerts("alerts/resource_alerts.libsonnet")
-	storageAlerts  = isolatedAlerts("alerts/storage_alerts.libsonnet")
-	systemAlerts   = isolatedAlerts("alerts/system_alerts.libsonnet")
+	appsAlerts     = isolatedAlerts("src/kubernetes/alert-rules/apps_alerts.libsonnet")
+	apiserverAlert = isolatedAlerts("src/kubernetes/alert-rules/kube_apiserver.libsonnet")
+	kubeletAlerts  = isolatedAlerts("src/kubernetes/alert-rules/kubelet.libsonnet")
+	resourceAlerts = isolatedAlerts("src/kubernetes/alert-rules/resource_alerts.libsonnet")
+	storageAlerts  = isolatedAlerts("src/kubernetes/alert-rules/storage_alerts.libsonnet")
+	systemAlerts   = isolatedAlerts("src/kubernetes/alert-rules/system_alerts.libsonnet")
 )
 
 func isolatedRules(module string) fixture {

@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-(import 'alerts/alerts.libsonnet') +
-(import 'dashboards/dashboards.libsonnet') +
-(import 'rules/rules.libsonnet') +
+(import 'src/kubernetes/alert-rules/alerts.libsonnet') +
+(import 'src/kubernetes/dashboards/dashboards.libsonnet') +
+(import 'src/kubernetes/recording-rules/rules.libsonnet') +
 (import 'config.libsonnet')

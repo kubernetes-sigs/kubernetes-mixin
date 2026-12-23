@@ -182,7 +182,7 @@ $ make generate
 
 The `prometheus_alerts.yaml` and `prometheus_rules.yaml` files then need to passed to your Prometheus server, and the files in `dashboards_out` need to be imported into you Grafana server. The exact details will depending on how you deploy your monitoring stack to Kubernetes.
 
-`metrics.txt` lists the source metrics used by all supported alerts, recording rules, and dashboards, including opt-in and Windows recording rules. It therefore describes a broader set of requirements than the default `prometheus_rules.yaml`. Run `make metrics` to regenerate it.
+[`src/kubernetes/docs/metrics.txt`](src/kubernetes/docs/metrics.txt) lists the source metrics used by all supported alerts, recording rules, and dashboards, including opt-in and Windows recording rules. It therefore describes a broader set of requirements than the default `prometheus_rules.yaml`. Run `make metrics` to regenerate it.
 
 ### Extended workload recording rules
 
@@ -204,7 +204,7 @@ Repository validation, tests, linting, and generated metric requirements use an 
 
 The extended workload rules support [`additionalGrouping.recordingRules`](#additional-grouping) like the other application rules. The configured labels join the `by(...)` and `on(...)` clauses, except that `pod` is left out of the clauses over ReplicaSet, Job and workload spec metrics, which do not carry it.
 
-When adding another configuration option that guards rule groups, keep its public default conservative and enable it in `lib/rules-all.libsonnet`. This keeps the centralized validation profile complete without adding feature-specific renderers under the test directories.
+When adding another configuration option that guards rule groups, keep its public default conservative and enable it in `src/kubernetes/alert-rules/rules-all.libsonnet`. This keeps the centralized validation profile complete without adding feature-specific renderers under the test directories.
 
 ### Dashboards for Windows Nodes
 
@@ -416,7 +416,7 @@ The steps described below extend on the existing mixin library without modifying
 In your working directory, create a new file `kubernetes_mixin_override.libsonnet` with the following:
 
 ```jsonnet
-local utils = import 'lib/utils.libsonnet';
+local utils = import 'src/kubernetes/utils.libsonnet';
 (import 'mixin.libsonnet') +
 (
   {
@@ -439,13 +439,13 @@ local utils = import 'lib/utils.libsonnet';
 )
 ```
 
-Create new file: `lib/kubernetes_customised_alerts.jsonnet` with the following:
+Save the following code as `kubernetes_customised_alerts.jsonnet` in the same directory.
 
 ```jsonnet
-std.manifestYamlDoc((import '../kubernetes_mixin_override.libsonnet').prometheusAlerts)
+std.manifestYamlDoc((import 'kubernetes_mixin_override.libsonnet').prometheusAlerts)
 ```
 
-Running `jsonnet -S lib/kubernetes_customised_alerts.jsonnet` will build the alerts with your customisations.
+Running `jsonnet -S kubernetes_customised_alerts.jsonnet` will build the alerts with your customisations.
 
 Same result can be achieved by modyfying the existing `config.libsonnet` with the content of `kubernetes_mixin_override.libsonnet`.
 
