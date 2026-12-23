@@ -303,3 +303,278 @@ tests:
         description: "HPA ns1/hpa5 has not matched the desired number of replicas for longer than 15 minutes."
         runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubehpareplicasmismatch"
         summary: "HPA has not matched desired number of replicas."
+
+- interval: 1m
+  name: KubePodNotScheduled fires for a pod that stays unscheduled, including pods owned by a Job
+  input_series:
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="job-pod", uid="uid-1", job="kube-state-metrics"}'
+    values: '1x20'
+  # kube-state-metrics reports an empty node label until the pod is bound.
+  - series: 'kube_pod_info{cluster="cluster1", namespace="ns1", pod="job-pod", uid="uid-1", node="", created_by_kind="Job", job="kube-state-metrics"}'
+    values: '1x20'
+  # kube-state-metrics exports every phase, with 0 for the phases the pod is not in.
+  - series: 'kube_pod_status_phase{cluster="cluster1", namespace="ns1", pod="job-pod", uid="uid-1", phase="Pending", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_phase{cluster="cluster1", namespace="ns1", pod="job-pod", uid="uid-1", phase="Failed", job="kube-state-metrics"}'
+    values: '0x20'
+  - series: 'kube_pod_status_phase{cluster="cluster1", namespace="ns1", pod="job-pod", uid="uid-1", phase="Succeeded", job="kube-state-metrics"}'
+    values: '0x20'
+  alert_rule_test:
+  - eval_time: 14m
+    alertname: KubePodNotScheduled
+  - eval_time: 15m
+    alertname: KubePodNotScheduled
+    exp_alerts:
+    - exp_labels:
+        cluster: cluster1
+        namespace: ns1
+        pod: job-pod
+        uid: uid-1
+        job: kube-state-metrics
+        severity: warning
+      exp_annotations:
+        summary: "Pod has not been scheduled to a node."
+        description: "Pod ns1/job-pod has not been scheduled to a node for longer than 15m. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
+
+- interval: 1m
+  name: KubePodNotScheduled does not fire for a pod that is scheduled within the alert duration
+  input_series:
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="transient-pod", uid="uid-transient-pod", job="kube-state-metrics"}'
+    values: '1x10 stale'
+  - series: 'kube_pod_info{cluster="cluster1", namespace="ns1", pod="transient-pod", uid="uid-transient-pod", node="", job="kube-state-metrics"}'
+    values: '1x10 stale'
+  - series: 'kube_pod_info{cluster="cluster1", namespace="ns1", pod="transient-pod", uid="uid-transient-pod", node="node-1", job="kube-state-metrics"}'
+    values: '_x10 1x10'
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: KubePodNotScheduled
+
+- interval: 1m
+  name: KubePodNotScheduled does not fire for pods held by scheduling gates
+  input_series:
+  # The API server sets PodScheduled=False with reason SchedulingGated on gated pods.
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="gated-pod", uid="uid-gated-pod", job="kube-state-metrics"}'
+    values: '1x30'
+  - series: 'kube_pod_status_reason{cluster="cluster1", namespace="ns1", pod="gated-pod", uid="uid-gated-pod", reason="SchedulingGated", job="kube-state-metrics"}'
+    values: '1x30'
+  alert_rule_test:
+  - eval_time: 30m
+    alertname: KubePodNotScheduled
+
+- interval: 1m
+  name: KubePodNotScheduled counts the alert duration from the removal of the scheduling gates
+  input_series:
+  # The PodScheduled condition stays False when the gates are removed, so it can't tell how long
+  # the pod has been eligible for scheduling. The alert duration starts when the gate reason goes away.
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="ungated-pod", uid="uid-ungated-pod", job="kube-state-metrics"}'
+    values: '1x40'
+  - series: 'kube_pod_status_reason{cluster="cluster1", namespace="ns1", pod="ungated-pod", uid="uid-ungated-pod", reason="SchedulingGated", job="kube-state-metrics"}'
+    values: '1x10 stale'
+  alert_rule_test:
+  - eval_time: 25m
+    alertname: KubePodNotScheduled
+  - eval_time: 26m
+    alertname: KubePodNotScheduled
+    exp_alerts:
+    - exp_labels:
+        cluster: cluster1
+        namespace: ns1
+        pod: ungated-pod
+        uid: uid-ungated-pod
+        job: kube-state-metrics
+        severity: warning
+      exp_annotations:
+        summary: "Pod has not been scheduled to a node."
+        description: "Pod ns1/ungated-pod has not been scheduled to a node for longer than 15m. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
+
+- interval: 1m
+  name: KubePodNotScheduled does not fire for a pod that already has a node
+  input_series:
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="bound-pod", uid="uid-bound-pod", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_info{cluster="cluster1", namespace="ns1", pod="bound-pod", uid="uid-bound-pod", node="node-1", job="kube-state-metrics"}'
+    values: '1x20'
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: KubePodNotScheduled
+
+- interval: 1m
+  name: KubePodNotScheduled fires once per pod when kube-state-metrics is replicated
+  input_series:
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="pending-pod", uid="uid-pending-pod", job="kube-state-metrics", instance="ksm-0"}'
+    values: '1x20'
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="pending-pod", uid="uid-pending-pod", job="kube-state-metrics", instance="ksm-1"}'
+    values: '1x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: KubePodNotScheduled
+    exp_alerts:
+    - exp_labels:
+        cluster: cluster1
+        namespace: ns1
+        pod: pending-pod
+        uid: uid-pending-pod
+        job: kube-state-metrics
+        severity: warning
+      exp_annotations:
+        summary: "Pod has not been scheduled to a node."
+        description: "Pod ns1/pending-pod has not been scheduled to a node for longer than 15m. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
+
+- interval: 1m
+  name: KubePodNotScheduled only fires for the cluster where the pod is not scheduled when the same pod name exists in multiple clusters
+  input_series:
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="shared-pod", uid="uid-shared-pod", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_unschedulable{cluster="cluster2", namespace="ns1", pod="shared-pod", uid="uid-shared-pod", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_unschedulable{cluster="cluster3", namespace="ns1", pod="shared-pod", uid="uid-shared-pod", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_reason{cluster="cluster1", namespace="ns1", pod="shared-pod", uid="uid-shared-pod", reason="SchedulingGated", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_info{cluster="cluster3", namespace="ns1", pod="shared-pod", uid="uid-shared-pod", node="node-1", job="kube-state-metrics"}'
+    values: '1x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: KubePodNotScheduled
+    exp_alerts:
+    - exp_labels:
+        cluster: cluster2
+        namespace: ns1
+        pod: shared-pod
+        uid: uid-shared-pod
+        job: kube-state-metrics
+        severity: warning
+      exp_annotations:
+        summary: "Pod has not been scheduled to a node."
+        description: "Pod ns1/shared-pod has not been scheduled to a node for longer than 15m. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
+
+- interval: 1m
+  name: KubePodNotScheduled does not fire for terminal pods that kept PodScheduled=False
+  input_series:
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="failed-pod", uid="uid-failed-pod", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_phase{cluster="cluster1", namespace="ns1", pod="failed-pod", uid="uid-failed-pod", phase="Failed", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_phase{cluster="cluster1", namespace="ns1", pod="failed-pod", uid="uid-failed-pod", phase="Pending", job="kube-state-metrics"}'
+    values: '0x20'
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="succeeded-pod", uid="uid-succeeded-pod", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_phase{cluster="cluster1", namespace="ns1", pod="succeeded-pod", uid="uid-succeeded-pod", phase="Succeeded", job="kube-state-metrics"}'
+    values: '1x20'
+  alert_rule_test:
+  - eval_time: 20m
+    alertname: KubePodNotScheduled
+
+- interval: 1m
+  name: KubePodNotScheduled restarts the alert duration when a pod is recreated with the same name
+  input_series:
+  # The first pod is deleted after 10 minutes and a pod with the same name and a new UID replaces it.
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="recreated-pod", uid="uid-old", job="kube-state-metrics"}'
+    values: '1x10 stale'
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="recreated-pod", uid="uid-new", job="kube-state-metrics"}'
+    values: '_x11 1x30'
+  alert_rule_test:
+  - eval_time: 16m
+    alertname: KubePodNotScheduled
+  - eval_time: 25m
+    alertname: KubePodNotScheduled
+  - eval_time: 26m
+    alertname: KubePodNotScheduled
+    exp_alerts:
+    - exp_labels:
+        cluster: cluster1
+        namespace: ns1
+        pod: recreated-pod
+        uid: uid-new
+        job: kube-state-metrics
+        severity: warning
+      exp_annotations:
+        summary: "Pod has not been scheduled to a node."
+        description: "Pod ns1/recreated-pod has not been scheduled to a node for longer than 15m. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
+
+- interval: 1m
+  name: KubePodNotScheduled does not let series of an old pod with the same name exclude the new pod
+  input_series:
+  # The API server allows a new pod with the same name only after the old pod is deleted, but series
+  # of the old pod, with a node, a scheduling gate or a terminal phase, can still be seen next to the
+  # new pod for a short time, for example within the lookback window or from a kube-state-metrics
+  # replica that has not yet seen the deletion. The new pods with the same names are not scheduled.
+  - series: 'kube_pod_info{cluster="cluster1", namespace="ns1", pod="node-pod", uid="uid-node-old", node="node-1", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="node-pod", uid="uid-node-new", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_reason{cluster="cluster1", namespace="ns1", pod="gate-pod", uid="uid-gate-old", reason="SchedulingGated", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="gate-pod", uid="uid-gate-new", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_phase{cluster="cluster1", namespace="ns1", pod="phase-pod", uid="uid-phase-old", phase="Failed", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="phase-pod", uid="uid-phase-new", job="kube-state-metrics"}'
+    values: '1x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: KubePodNotScheduled
+    exp_alerts:
+    - exp_labels:
+        cluster: cluster1
+        namespace: ns1
+        pod: node-pod
+        uid: uid-node-new
+        job: kube-state-metrics
+        severity: warning
+      exp_annotations:
+        summary: "Pod has not been scheduled to a node."
+        description: "Pod ns1/node-pod has not been scheduled to a node for longer than 15m. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
+    - exp_labels:
+        cluster: cluster1
+        namespace: ns1
+        pod: gate-pod
+        uid: uid-gate-new
+        job: kube-state-metrics
+        severity: warning
+      exp_annotations:
+        summary: "Pod has not been scheduled to a node."
+        description: "Pod ns1/gate-pod has not been scheduled to a node for longer than 15m. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
+    - exp_labels:
+        cluster: cluster1
+        namespace: ns1
+        pod: phase-pod
+        uid: uid-phase-new
+        job: kube-state-metrics
+        severity: warning
+      exp_annotations:
+        summary: "Pod has not been scheduled to a node."
+        description: "Pod ns1/phase-pod has not been scheduled to a node for longer than 15m. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
+
+- interval: 1m
+  name: KubePodNotScheduled fires when the SchedulingGated reason series is 0
+  input_series:
+  # kube-state-metrics v2.19.x exports every known reason, with 0 for reasons that don't apply.
+  # From v2.20.0 it exports only the reasons that apply, with 1.
+  - series: 'kube_pod_status_unschedulable{cluster="cluster1", namespace="ns1", pod="ungated-ksm-pod", uid="uid-ungated-ksm-pod", job="kube-state-metrics"}'
+    values: '1x20'
+  - series: 'kube_pod_status_reason{cluster="cluster1", namespace="ns1", pod="ungated-ksm-pod", uid="uid-ungated-ksm-pod", reason="SchedulingGated", job="kube-state-metrics"}'
+    values: '0x20'
+  alert_rule_test:
+  - eval_time: 15m
+    alertname: KubePodNotScheduled
+    exp_alerts:
+    - exp_labels:
+        cluster: cluster1
+        namespace: ns1
+        pod: ungated-ksm-pod
+        uid: uid-ungated-ksm-pod
+        job: kube-state-metrics
+        severity: warning
+      exp_annotations:
+        summary: "Pod has not been scheduled to a node."
+        description: "Pod ns1/ungated-ksm-pod has not been scheduled to a node for longer than 15m. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler."
+        runbook_url: "https://github.com/kubernetes-sigs/kubernetes-mixin/tree/master/runbook.md#alert-name-kubepodnotscheduled"
