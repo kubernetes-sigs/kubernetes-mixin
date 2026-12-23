@@ -54,7 +54,7 @@ local timeSeries = g.panel.timeSeries;
       local links = {
         pod: {
           title: 'Drill down to pods',
-          url: '%(prefix)s/d/%(uid)s?${datasource:queryparam}&var-cluster=$cluster&var-namespace=$namespace&var-pod=${__data.fields.Pod}' % {
+          url: '%(prefix)s/d/%(uid)s?${datasource:queryparam}&var-cluster=${cluster:percentencode}&var-namespace=${namespace:percentencode}&var-pod=${__data.fields.Pod:percentencode}' % {
             uid: $._config.grafanaDashboardIDs['k8s-resources-pod.json'],
             prefix: $._config.grafanaK8s.linkPrefix,
           },

@@ -52,7 +52,7 @@ local timeSeries = g.panel.timeSeries;
       local links = {
         workload: {
           title: 'Drill down to workloads',
-          url: '%(prefix)s/d/%(uid)s?${datasource:queryparam}&var-cluster=$cluster&var-namespace=$namespace&var-type=${__data.fields.Type}&var-workload=${__data.fields.Workload}' % {
+          url: '%(prefix)s/d/%(uid)s?${datasource:queryparam}&var-cluster=${cluster:percentencode}&var-namespace=${namespace:percentencode}&var-type=${__data.fields.Type:percentencode}&var-workload=${__data.fields.Workload:percentencode}' % {
             uid: $._config.grafanaDashboardIDs['k8s-resources-workload.json'],
             prefix: $._config.grafanaK8s.linkPrefix,
           },
