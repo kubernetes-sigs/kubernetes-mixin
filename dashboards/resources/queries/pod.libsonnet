@@ -35,6 +35,9 @@
   cpuThrottling(config)::
     'sum(increase(container_cpu_cfs_throttled_periods_total{%(cadvisorSelector)s, namespace="$namespace", pod="$pod", container!="", %(clusterLabel)s="$cluster"}[%(grafanaIntervalVar)s])) by (container) /sum(increase(container_cpu_cfs_periods_total{%(cadvisorSelector)s, namespace="$namespace", pod="$pod", container!="", %(clusterLabel)s="$cluster"}[%(grafanaIntervalVar)s])) by (container)' % config,
 
+  threads(config)::
+    'sum(max by (%(clusterLabel)s, %(namespaceLabel)s, pod, container)(container_threads{%(cadvisorSelector)s, %(clusterLabel)s="$cluster", namespace="$namespace", pod="$pod", container!=""})) by (container)' % config,
+
   // PSI Queries
   cpuPressureWaiting(config)::
     'sum by (container) (rate(container_pressure_cpu_waiting_seconds_total{%(cadvisorSelector)s, %(clusterLabel)s="$cluster", namespace="$namespace", pod="$pod", container!=""}[%(grafanaIntervalVar)s]))' % config,
