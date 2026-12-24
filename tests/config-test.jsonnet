@@ -687,4 +687,9 @@ assert std.all([
 ]) :
        'drill-down link values must use an explicit encoding format';
 
+// A custom latency threshold has to reach the bucket selector of the SLO window rule.
+local customLatency = mixin { _config+:: { kubeApiserverReadClusterLatency: '45' } };
+local sloBuckets = findRule(customLatency.prometheusRules.groups, 'cluster_verb_scope_le:apiserver_request_sli_duration_seconds_bucket:increase30d');
+assert std.length(std.findSubstr('|45|', sloBuckets.expr)) == 1;
+
 true

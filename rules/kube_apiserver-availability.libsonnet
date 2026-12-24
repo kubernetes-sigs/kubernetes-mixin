@@ -29,6 +29,9 @@ local utils = import '../lib/utils.libsonnet';
       groupingClusterVerbScopeLe: grouping.by([$._config.clusterLabel, 'verb', 'scope', 'le']),
     },
     local SLODays = $._config.SLOs.apiserver.days + 'd',
+    // The only buckets that the availability rules read. Averaging every bucket over the SLO
+    // window is expensive.
+    local availabilityBuckets = '%(kubeApiserverReadResourceLatency)s|%(kubeApiserverReadNamespaceLatency)s|%(kubeApiserverReadClusterLatency)s|%(kubeApiserverWriteLatency)s|\\\\+Inf' % $._config,
     local verbs = [
       { type: 'read', selector: $._config.kubeApiserverReadSelector },
       { type: 'write', selector: $._config.kubeApiserverWriteSelector },
@@ -66,8 +69,8 @@ local utils = import '../lib/utils.libsonnet';
           {
             record: 'cluster_verb_scope_le:apiserver_request_sli_duration_seconds_bucket:increase%s' % SLODays,
             expr: |||
-              sum by (%s) (avg_over_time(cluster_verb_scope_le:apiserver_request_sli_duration_seconds_bucket:increase1h[%s]) * 24 * %s)
-            ||| % [grouping.by([$._config.clusterLabel, 'verb', 'scope', 'le']), SLODays, $._config.SLOs.apiserver.days],
+              sum by (%s) (avg_over_time(cluster_verb_scope_le:apiserver_request_sli_duration_seconds_bucket:increase1h{le=~"%s"}[%s]) * 24 * %s)
+            ||| % [grouping.by([$._config.clusterLabel, 'verb', 'scope', 'le']), availabilityBuckets, SLODays, $._config.SLOs.apiserver.days],
           },
           {
             record: 'cluster_verb_scope:apiserver_request_sli_duration_seconds_count:increase1h',
