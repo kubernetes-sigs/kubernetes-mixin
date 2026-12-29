@@ -277,7 +277,9 @@ local utils = import '../lib/utils.libsonnet';
           {
             expr: |||
               kube_pod_container_status_waiting_reason{reason!="CrashLoopBackOff", %(prefixedNamespaceSelector)s%(kubeStateMetricsSelector)s} > 0
-            ||| % $._config,
+              unless on(%(matchingNamespacePodCluster)s)
+              kube_pod_status_phase{phase=~"Failed|Succeeded", %(prefixedNamespaceSelector)s%(kubeStateMetricsSelector)s} == 1
+            ||| % configFor('pod'),
             labels: {
               severity: 'warning',
             },
