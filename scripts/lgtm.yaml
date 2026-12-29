@@ -75,7 +75,7 @@ spec:
           args:
             - -c
             - |
-              cat /kubernetes-mixin/prometheus/prometheus.yaml >> /otel-lgtm/prometheus.yaml
+              cp /kubernetes-mixin/prometheus/prometheus.yaml /otel-lgtm/prometheus.yaml
               exec /otel-lgtm/run-all.sh
           # NOTE: By default OpenShift does not allow writing the root directory.
           # Thats why the data dirs for grafana, prometheus and loki can not be

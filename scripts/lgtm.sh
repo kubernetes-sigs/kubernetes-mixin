@@ -17,13 +17,21 @@
 
 set -ex
 
+# The cluster's name, then any values files to layer over the collector's,
+# such as otel-collector-otlp.values.yaml for `make dev-otlp`.
+cluster=${1:-kubernetes-mixin}
+collector_values=(-f otel-collector-deployment.values.yaml)
+for values in "${@:2}"; do
+    collector_values+=(-f "$values")
+done
+
 cp ../prometheus_alerts.yaml provisioning/prometheus/
 cp ../prometheus_rules.yaml provisioning/prometheus/
 
-./dev-kind.sh kubernetes-mixin "$PWD"
+./dev-kind.sh "$cluster" "$PWD"
 
 # Create kube-scheduler service for metrics access
-kubectl --context kind-kubernetes-mixin apply -f - <<EOF
+kubectl --context "kind-$cluster" apply -f - <<EOF
 apiVersion: v1
 kind: Service
 metadata:
@@ -39,24 +47,24 @@ spec:
 EOF
 
 # run grafana, prometheus
-kubectl --context kind-kubernetes-mixin apply -f lgtm.yaml
+kubectl --context "kind-$cluster" apply -f lgtm.yaml
 # kubectl port-forward service/lgtm 3000:3000 4317:4317 4318:4318 9090:9090
 
 # scrape kube-state-metrics, node_exporter, cAdvisor, kubelet, kube-proxy, kube-apiserver, kube-controller-manager, kube-scheduler... write to prometheus
 helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
 helm repo update
-helm --kube-context kind-kubernetes-mixin upgrade --install otel-collector-deployment open-telemetry/opentelemetry-collector \
+helm --kube-context "kind-$cluster" upgrade --install otel-collector-deployment open-telemetry/opentelemetry-collector \
     -n default \
-    -f otel-collector-deployment.values.yaml
+    "${collector_values[@]}"
 
 # install kube-state-metrics
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo update
-helm --kube-context kind-kubernetes-mixin upgrade --install kube-state-metrics prometheus-community/kube-state-metrics \
+helm --kube-context "kind-$cluster" upgrade --install kube-state-metrics prometheus-community/kube-state-metrics \
     -n default
 
 # install node_exporter
-helm --kube-context kind-kubernetes-mixin upgrade --install prometheus-node-exporter prometheus-community/prometheus-node-exporter \
+helm --kube-context "kind-$cluster" upgrade --install prometheus-node-exporter prometheus-community/prometheus-node-exporter \
     -n default
 
 # TODO OATs:
