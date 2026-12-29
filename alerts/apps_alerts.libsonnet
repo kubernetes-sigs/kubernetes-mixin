@@ -21,6 +21,7 @@ local utils = import '../lib/utils.libsonnet';
     kubeJobTimeoutDuration: error 'must provide value for kubeJobTimeoutDuration',
     kubeDaemonSetRolloutStuckFor: '15m',
     kubePdbNotEnoughHealthyPodsFor: '15m',
+    kubePodNotScheduledFor: '15m',
     namespaceSelector: null,
     prefixedNamespaceSelector: if self.namespaceSelector != null then self.namespaceSelector + ',' else '',
   },
@@ -40,6 +41,8 @@ local utils = import '../lib/utils.libsonnet';
       groupingNamespacePodJobCluster: by(['namespace', 'pod', 'job', $._config.clusterLabel]),
       groupingNamespacePodOwnerKindCluster: by(['namespace', 'pod', 'owner_kind', $._config.clusterLabel], ['job']),
       matchingNamespacePodCluster: by(['namespace', 'pod', $._config.clusterLabel], ['job']),
+      groupingNamespacePodUidJobCluster: by(['namespace', 'pod', 'uid', 'job', $._config.clusterLabel]),
+      matchingNamespacePodUidCluster: by(['namespace', 'pod', 'uid', $._config.clusterLabel], ['job']),
       groupingNamespaceStatefulsetJobCluster: by(['namespace', 'statefulset', 'job', $._config.clusterLabel]),
       groupingNamespaceJobNameCluster: by(['namespace', 'job_name', $._config.clusterLabel]),
       matchingNamespaceHorizontalpodautoscalerCluster: by(['namespace', 'horizontalpodautoscaler', $._config.clusterLabel]),
@@ -100,6 +103,44 @@ local utils = import '../lib/utils.libsonnet';
             },
             'for': '15m',
             alert: 'KubePodNotReady',
+          },
+          {
+            kind:: 'pod',
+            // The label-enrichment join also matches on the pod UID and collapses replicated kube-state-metrics.
+            enrichmentMatchingLabels:: ['uid'],
+            // kube_pod_status_unschedulable is 1 while the PodScheduled condition of the pod is False.
+            // It carries no reason, so the alert can't say why the pod is not scheduled.
+            // The API server sets that condition with reason SchedulingGated on pods created with
+            // scheduling gates. Excluding them needs kube-state-metrics v2.19.0 or later.
+            // Pods that already have a node are excluded, and so are terminal pods: the pod garbage
+            // collector marks unscheduled pods that are being deleted as Failed, and finalizers can
+            // keep them in the API. The maximum collapses series of replicated kube-state-metrics.
+            // Grouping and matching by uid keeps a recreated pod with the same name a separate alert,
+            // and keeps the series of the old pod from excluding the new one.
+            // Unready pods also trigger KubePodNotReady; this alert says that the pod has no node.
+            expr: |||
+              max by(%(groupingNamespacePodUidJobCluster)s) (
+                kube_pod_status_unschedulable{%(prefixedNamespaceSelector)s%(kubeStateMetricsSelector)s}
+              ) == 1
+              unless on(%(matchingNamespacePodUidCluster)s)
+              kube_pod_status_reason{%(prefixedNamespaceSelector)s%(kubeStateMetricsSelector)s, reason="SchedulingGated"} == 1
+              unless on(%(matchingNamespacePodUidCluster)s)
+              kube_pod_info{%(prefixedNamespaceSelector)s%(kubeStateMetricsSelector)s, node!=""}
+              unless on(%(matchingNamespacePodUidCluster)s)
+              kube_pod_status_phase{%(prefixedNamespaceSelector)s%(kubeStateMetricsSelector)s, phase=~"Failed|Succeeded"} == 1
+            ||| % configFor(self.kind),
+            labels: {
+              severity: 'warning',
+            },
+            annotations: {
+              description: 'Pod {{ $labels.namespace }}/{{ $labels.pod }} has not been scheduled to a node for longer than %s%s. The metrics do not show why; check the FailedScheduling events of the pod for the reason reported by the scheduler.' % [
+                $._config.kubePodNotScheduledFor,
+                utils.ifShowMultiCluster($._config, ' on cluster {{ $labels.%(clusterLabel)s }}' % $._config),
+              ],
+              summary: 'Pod has not been scheduled to a node.',
+            },
+            'for': $._config.kubePodNotScheduledFor,
+            alert: 'KubePodNotScheduled',
           },
           {
             expr: |||

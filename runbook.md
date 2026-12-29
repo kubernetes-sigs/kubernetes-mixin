@@ -84,6 +84,11 @@ This page collects this repositories alerts and begins the process of describing
 + *Severity*: warning
 + *Runbook*: [Link](https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepodnotready/)
 
+##### Alert Name: "KubePodNotScheduled"
++ *Message*: `Pod {{ $labels.namespace }}/{{ $labels.pod }} has not been scheduled to a node for longer than 15 minutes.`
++ *Severity*: warning
++ *Action*: Run `kubectl describe pod` and read the `FailedScheduling` events, which give the reason reported by the scheduler. The metrics show only that the pod has not been scheduled, not why. Pods held by scheduling gates, pods already bound to a node and pods in a terminal phase don't trigger this alert. The scheduling gate exclusion requires kube-state-metrics v2.19.0 or later. `KubePodNotReady` usually fires for the same pods; the overlap is intentional, because this alert reports that the scheduler has not placed the pod. The duration is set with `kubePodNotScheduledFor`.
+
 ##### Alert Name: "KubeDeploymentGenerationMismatch"
 + *Message*: `Deployment {{ $labels.namespace }}/{{ $labels.deployment }} generation mismatch`
 + *Severity*: warning
