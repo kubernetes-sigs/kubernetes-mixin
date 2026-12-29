@@ -143,6 +143,16 @@ local timeSeries = g.panel.timeSeries;
           + prometheus.withLegendFormat('{{node}}'),
         ]),
 
+        tsPanel.new('Context Switch Rate per Node')
+        + tsPanel.standardOptions.withUnit('cps')
+        + tsPanel.queryOptions.withTargets([
+          prometheus.new(
+            '${datasource}',
+            queries.contextSwitchRatePerNode($._config),
+          )
+          + prometheus.withLegendFormat('{{node}}'),
+        ]),
+
         // Memory compaction re-pack rate per node (direct stall/fail/success + kcompactd wake)
         tsPanel.new('Memory Compaction Re-pack Rate per Node')
         + tsPanel.standardOptions.withUnit('ops')
